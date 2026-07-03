@@ -222,9 +222,9 @@ def press_at(widget, x: float):
     return QMouseEvent(
         QMouseEvent.Type.MouseButtonPress,
         QPointF(x, 10),
-        Qt.LeftButton,
-        Qt.LeftButton,
-        Qt.NoModifier,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
     )
 
 
@@ -239,7 +239,11 @@ class TestTimeline:
         tl.mousePressEvent(press_at(tl, 50))
         assert seeks and 45 < seeks[0] < 55
         move = QMouseEvent(
-            QMouseEvent.Type.MouseMove, QPointF(75, 10), Qt.NoButton, Qt.LeftButton, Qt.NoModifier
+            QMouseEvent.Type.MouseMove,
+            QPointF(75, 10),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
         )
         tl.mouseMoveEvent(move)
         assert 70 < seeks[-1] < 80
@@ -251,7 +255,11 @@ class TestTimeline:
         tl.seek_requested.connect(seeks.append)
         tl.mousePressEvent(press_at(tl, 50))
         move = QMouseEvent(
-            QMouseEvent.Type.MouseMove, QPointF(75, 10), Qt.NoButton, Qt.LeftButton, Qt.NoModifier
+            QMouseEvent.Type.MouseMove,
+            QPointF(75, 10),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
         )
         tl.mouseMoveEvent(move)
         assert seeks == []

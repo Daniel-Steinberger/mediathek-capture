@@ -2,7 +2,8 @@
 # Pre-Commit-Hook:
 #   1. ruff-Formatierung und Import-Sortierung auf gestagte Python-Dateien
 #      (nicht autofixbare Verstöße blockieren den Commit, gewollt)
-#   2. Volle Testsuite mit Coverage-Gate (100%, siehe pyproject.toml)
+#   2. ty-Typcheck über src und tests (blockierend)
+#   3. Volle Testsuite mit Coverage-Gate (100%, siehe pyproject.toml)
 # Aktivierung (einmalig pro Clone):
 #   git config core.hooksPath .githooks
 set -e
@@ -13,6 +14,9 @@ if [ -n "$files" ]; then
     echo "$files" | xargs uv run ruff format --quiet
     echo "$files" | xargs git add
 fi
+
+echo "pre-commit: ty-Typcheck läuft ..."
+uv run ty check src tests
 
 echo "pre-commit: Testsuite mit Coverage-Gate läuft ..."
 # kein Pipe: der Exit-Code von pytest muss den Commit blockieren können

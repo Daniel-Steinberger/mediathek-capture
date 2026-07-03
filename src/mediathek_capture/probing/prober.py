@@ -53,7 +53,7 @@ class Prober:
         min_interval_s: float = 0.05,
         window_k: int = 3,
         on_progress: Callable[[str], None] | None = None,
-    ):
+    ) -> None:
         self.template = template
         self._client = client
         self._monitor = monitor

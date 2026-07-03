@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -24,7 +25,7 @@ from ..services import AppServices, run_bg
 class EpgView(QWidget):
     timer_created = Signal()
 
-    def __init__(self, services: AppServices, parent: QWidget | None = None):
+    def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.services = services
         self.channel: Channel | None = None
@@ -46,10 +47,10 @@ class EpgView(QWidget):
 
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(['Beginn', 'Ende', 'Titel', 'Untertitel'])
-        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         self.record_btn = QPushButton('⏺ Aufnehmen / Timer anlegen')
         self.record_btn.setToolTip(
@@ -104,7 +105,7 @@ class EpgView(QWidget):
                 QTableWidgetItem(e.subtitle or ''),
             ]
             for col, item in enumerate(items):
-                item.setData(Qt.UserRole, e)
+                item.setData(Qt.ItemDataRole.UserRole, e)
                 if e.start <= now <= e.end:
                     font = item.font()
                     font.setBold(True)
@@ -115,7 +116,10 @@ class EpgView(QWidget):
         row = self.table.currentRow()
         if row < 0 or self.channel is None:
             return
-        entry: EpgEntry = self.table.item(row, 0).data(Qt.UserRole)
+        item = self.table.item(row, 0)
+        if item is None:
+            return
+        entry: EpgEntry = item.data(Qt.ItemDataRole.UserRole)
         if not self.channel.master_url:
             self.status.setText('Dieser Sender hat keinen aufnehmbaren Livestream.')
             return

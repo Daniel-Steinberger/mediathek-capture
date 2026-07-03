@@ -52,11 +52,12 @@ class TestSwrRingSchema:
         seqs = range(201990, 202015)
         media = make_media([swr_url(s) for s in seqs], media_sequence=201990)
         tpl = detect_template(media)
-        assert tpl.time_for(201990) == datetime(2026, 7, 3, 12, 0, 0, tzinfo=timezone.utc)
+        anchor = tpl.time_for(201990)
+        assert anchor == datetime(2026, 7, 3, 12, 0, 0, tzinfo=timezone.utc)
         # 100 Segmente zurück = 400 s
         earlier = tpl.time_for(201890)
-        assert earlier is not None
-        assert (tpl.time_for(201990) - earlier).total_seconds() == 400.0
+        assert anchor is not None and earlier is not None
+        assert (anchor - earlier).total_seconds() == 400.0
         assert tpl.n_for(earlier) == 201890
 
 

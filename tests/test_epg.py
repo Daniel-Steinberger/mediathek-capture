@@ -107,7 +107,8 @@ class TestZdfProvider:
         assert [e.title for e in entries] == ['heute journal', 'Nur Headline']
         assert entries[0].description == 'Nachrichten'
         assert entries[0].start.hour == 21
-        assert entries[0].start.utcoffset().total_seconds() == 7200  # Europe/Berlin
+        offset = entries[0].start.utcoffset()
+        assert offset is not None and offset.total_seconds() == 7200  # Europe/Berlin
 
     async def test_unknown_cluster_name_falls_back(self):
         channel = Channel(

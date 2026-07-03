@@ -31,7 +31,7 @@ from ..services import AppServices, run_bg
 class CutView(QWidget):
     def __init__(
         self, services: AppServices, transport: TransportBar, parent: QWidget | None = None
-    ):
+    ) -> None:
         super().__init__(parent)
         self.services = services
         self.transport = transport
@@ -91,7 +91,7 @@ class CutView(QWidget):
             ('Space', self.player.toggle_pause),
         ):
             sc = QShortcut(QKeySequence(key), self)
-            sc.setContext(Qt.WidgetWithChildrenShortcut)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
 
     # --- Laden ---

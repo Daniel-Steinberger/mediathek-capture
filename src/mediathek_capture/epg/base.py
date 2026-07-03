@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import date
+from typing import Any
 
 import httpx
 
@@ -55,7 +56,7 @@ async def fetch_json(
     monitor: ConnectivityMonitor,
     url: str,
     auth: tuple[str, str] | None = None,
-):
+) -> Any:
     resp = await monitor.guarded(lambda: client.get(url, auth=auth))
     resp.raise_for_status()
     return resp.json()

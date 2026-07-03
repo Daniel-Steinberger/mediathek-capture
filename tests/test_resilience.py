@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import cast
 
 import httpx
 
@@ -94,12 +95,19 @@ class TestBackfill:
         video = Rendition(kind='video', playlist_url='https://cdn.example/live/media.m3u8')
         session = store.create(channel, 't', channel.master_url, video, None)
 
-        recorder = LiveRecorder(session, store, client=None, monitor=None, cfg=AppConfig())
+        recorder = LiveRecorder(
+            session,
+            store,
+            client=cast('httpx.AsyncClient', None),  # kein HTTP in diesem Test
+            monitor=cast('ConnectivityMonitor', None),
+            cfg=AppConfig(),
+        )
 
         # Erster Abruf: Fenster 100..109, Aufnahme beginnt am Live-Rand
         media1 = make_media(100, 10)
         session.created_at = T0 + timedelta(seconds=4 * 108)
         track = session.video
+        assert track is not None
         track.template = detect_template(media1)
         segs = {}
         for ref in recorder._collect_new_segments(media1, track, segs):

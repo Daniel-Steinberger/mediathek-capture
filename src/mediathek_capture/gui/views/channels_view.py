@@ -25,7 +25,7 @@ class ChannelsView(QWidget):
 
     QUALITIES = ('best', '1080p', '720p', '540p', '360p', '270p')
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.filter_edit = QLineEdit()
         self.filter_edit.setPlaceholderText('Sender filtern ...')
@@ -61,18 +61,18 @@ class ChannelsView(QWidget):
         for ch in all_channels():
             if ch.group != last_group:
                 header = QListWidgetItem(f'- {ch.group or "Sonstige"} -')
-                header.setFlags(Qt.NoItemFlags)
+                header.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.list.addItem(header)
                 last_group = ch.group
             item = QListWidgetItem(ch.name if ch.master_url else f'{ch.name} (nur EPG)')
-            item.setData(Qt.UserRole, ch)
+            item.setData(Qt.ItemDataRole.UserRole, ch)
             self.list.addItem(item)
 
     def _apply_filter(self, text: str) -> None:
         needle = text.casefold()
         for i in range(self.list.count()):
             item = self.list.item(i)
-            ch = item.data(Qt.UserRole)
+            ch = item.data(Qt.ItemDataRole.UserRole)
             if ch is None:
                 item.setHidden(bool(needle))
             else:
@@ -80,17 +80,17 @@ class ChannelsView(QWidget):
 
     def selected_channel(self) -> Channel | None:
         item = self.list.currentItem()
-        return item.data(Qt.UserRole) if item else None
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     def selected_quality(self) -> str:
         return self.quality_box.currentText()
 
-    def _on_selection(self, item, _prev) -> None:
-        if item is not None and item.data(Qt.UserRole) is not None:
-            self.channel_selected.emit(item.data(Qt.UserRole))
+    def _on_selection(self, item: QListWidgetItem | None, _prev: QListWidgetItem | None) -> None:
+        if item is not None and item.data(Qt.ItemDataRole.UserRole) is not None:
+            self.channel_selected.emit(item.data(Qt.ItemDataRole.UserRole))
 
     def _on_double_click(self, item: QListWidgetItem) -> None:
-        ch = item.data(Qt.UserRole)
+        ch = item.data(Qt.ItemDataRole.UserRole)
         if ch is not None and ch.master_url:
             self.preview_requested.emit(ch)
 

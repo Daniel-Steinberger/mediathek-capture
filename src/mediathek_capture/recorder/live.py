@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
@@ -40,7 +41,7 @@ class LiveRecorder:
         monitor: ConnectivityMonitor,
         cfg: AppConfig,
         on_progress: ProgressCallback | None = None,
-    ):
+    ) -> None:
         self.session = session
         self.store = store
         self.client = client
@@ -226,7 +227,7 @@ class LiveRecorder:
         return new
 
     async def _download_segment(
-        self, kind: str, track: TrackState, seg_dir, ref: SegmentRef
+        self, kind: str, track: TrackState, seg_dir: Path, ref: SegmentRef
     ) -> None:
         state, size = await self._downloader.download(ref.url, seg_dir / ref.local_name)
         if state == 'forbidden' and track.template is not None:

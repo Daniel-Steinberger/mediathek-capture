@@ -1,8 +1,12 @@
 """Tests des Rückwärts-Probings (binäre Suche mit Lücken-Toleranz)."""
 
 from datetime import datetime, timezone
+from typing import cast
+
+import httpx
 
 from mediathek_capture.models import SegmentTemplate, UrlField
+from mediathek_capture.net import ConnectivityMonitor
 from mediathek_capture.probing.prober import Prober
 
 
@@ -21,7 +25,13 @@ class FakeProber(Prober):
     """Prober mit simulierter CDN-Verfügbarkeit statt HTTP."""
 
     def __init__(self, available, gaps=frozenset(), **kw):
-        super().__init__(make_template(), client=None, monitor=None, min_interval_s=0.0, **kw)
+        super().__init__(
+            make_template(),
+            client=cast('httpx.AsyncClient', None),  # HTTP wird durch exists() ersetzt
+            monitor=cast('ConnectivityMonitor', None),
+            min_interval_s=0.0,
+            **kw,
+        )
         self._available = available  # range der existierenden n
         self._gaps = gaps
 

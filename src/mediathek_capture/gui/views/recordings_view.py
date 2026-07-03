@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
     QInputDialog,
@@ -29,15 +31,15 @@ class RecordingsView(QWidget):
     play_requested = Signal(str)  # Pfad zu einer Datei
     cut_requested = Signal(str)  # session_id
 
-    def __init__(self, services: AppServices, parent: QWidget | None = None):
+    def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.services = services
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(['Aufnahme', 'Status', 'Video', 'Audio', 'Fehlend'])
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         buttons = QHBoxLayout()
         self._add_btn(buttons, '▶ Abspielen', self._play)
@@ -64,7 +66,7 @@ class RecordingsView(QWidget):
         self._timer.start()
         self.refresh()
 
-    def _add_btn(self, layout: QHBoxLayout, text: str, slot) -> None:
+    def _add_btn(self, layout: QHBoxLayout, text: str, slot: Callable[[], None]) -> None:
         btn = QPushButton(text)
         btn.clicked.connect(slot)
         layout.addWidget(btn)
@@ -93,20 +95,21 @@ class RecordingsView(QWidget):
             ]
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
-                item.setData(Qt.UserRole, s.id)
+                item.setData(Qt.ItemDataRole.UserRole, s.id)
                 self.table.setItem(row, col, item)
         if selected:
             self._reselect(selected)
 
     def _reselect(self, session_id: str) -> None:
         for row in range(self.table.rowCount()):
-            if self.table.item(row, 0).data(Qt.UserRole) == session_id:
+            item = self.table.item(row, 0)
+            if item is not None and item.data(Qt.ItemDataRole.UserRole) == session_id:
                 self.table.selectRow(row)
                 return
 
     def selected_id(self) -> str | None:
         item = self.table.currentItem()
-        return item.data(Qt.UserRole) if item else None
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     # --- Aktionen ---
 
@@ -226,7 +229,7 @@ class RecordingsView(QWidget):
             'Aufnahme löschen',
             f'Session {sid} inklusive aller Segmente löschen?',
         )
-        if answer != QMessageBox.Yes:
+        if answer != QMessageBox.StandardButton.Yes:
             return
         shutil.rmtree(self.services.store.path(sid), ignore_errors=True)
         self.refresh()

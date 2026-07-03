@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QDockWidget,
     QLabel,
@@ -31,7 +32,7 @@ log = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, services: AppServices):
+    def __init__(self, services: AppServices) -> None:
         super().__init__()
         self.services = services
         self.setWindowTitle('mediathek-capture')
@@ -47,8 +48,11 @@ class MainWindow(QMainWindow):
         pv.addWidget(self.transport)
         dock = QDockWidget('Player', self)
         dock.setWidget(player_box)
-        dock.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
-        self.addDockWidget(Qt.BottomDockWidgetArea, dock)
+        dock.setFeatures(
+            QDockWidget.DockWidgetFeature.DockWidgetMovable
+            | QDockWidget.DockWidgetFeature.DockWidgetFloatable
+        )
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
 
         # Views
         self.channels_view = ChannelsView()
@@ -108,7 +112,7 @@ class MainWindow(QMainWindow):
     def _record_channel(self, channel: Channel, quality: str) -> None:
         self.statusBar().showMessage(f'Starte Aufnahme: {channel.name} ({quality})', 5000)
 
-        async def _start():
+        async def _start() -> None:
             await self.services.start_recording(channel, quality)
             self.recordings_view.refresh()
             self.tabs.setCurrentWidget(self.recordings_view)
@@ -158,7 +162,7 @@ class MainWindow(QMainWindow):
             self.ntp_label.setText(f'NTP: ok ({status.offset_s:+.2f} s)')
             self.ntp_label.setStyleSheet('')
 
-    def closeEvent(self, event) -> None:
+    def closeEvent(self, event: QCloseEvent) -> None:
         self.player.close_player()
         run_bg(self.services.shutdown())
         super().closeEvent(event)

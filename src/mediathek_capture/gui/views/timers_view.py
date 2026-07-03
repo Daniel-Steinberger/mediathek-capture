@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QDate, QDateTime, Qt, QTime, QTimer
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QDateTimeEdit,
     QDialog,
@@ -29,8 +30,12 @@ from ..services import AppServices
 REFRESH_MS = 3000
 
 
+def _to_qdatetime(dt: datetime) -> QDateTime:
+    return QDateTime(QDate(dt.year, dt.month, dt.day), QTime(dt.hour, dt.minute))
+
+
 class TimerDialog(QDialog):
-    def __init__(self, services: AppServices, parent: QWidget | None = None):
+    def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle('Timer anlegen')
         self.services = services
@@ -42,10 +47,10 @@ class TimerDialog(QDialog):
         self.title_edit = QLineEdit()
         now = datetime.now().astimezone()
         start_default = (now + timedelta(minutes=5)).replace(second=0, microsecond=0)
-        self.start_edit = QDateTimeEdit(start_default)
+        self.start_edit = QDateTimeEdit(_to_qdatetime(start_default))
         self.start_edit.setCalendarPopup(True)
         self.start_edit.setDisplayFormat('dd.MM.yyyy HH:mm')
-        self.end_edit = QDateTimeEdit(start_default + timedelta(minutes=45))
+        self.end_edit = QDateTimeEdit(_to_qdatetime(start_default + timedelta(minutes=45)))
         self.end_edit.setCalendarPopup(True)
         self.end_edit.setDisplayFormat('dd.MM.yyyy HH:mm')
         self.pre_spin = QSpinBox()
@@ -67,14 +72,19 @@ class TimerDialog(QDialog):
         form.addRow('Vorlauf:', self.pre_spin)
         form.addRow('Nachlauf:', self.post_spin)
         form.addRow('Qualität:', self.quality_box)
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
     def create_timer(self) -> None:
-        start = self.start_edit.dateTime().toPython().astimezone()
-        end = self.end_edit.dateTime().toPython().astimezone()
+        start_py = self.start_edit.dateTime().toPython()
+        end_py = self.end_edit.dateTime().toPython()
+        assert isinstance(start_py, datetime) and isinstance(end_py, datetime)
+        start = start_py.astimezone()
+        end = end_py.astimezone()
         channel_id = self.channel_box.currentData()
         title = (
             self.title_edit.text().strip()
@@ -92,15 +102,15 @@ class TimerDialog(QDialog):
 
 
 class TimersView(QWidget):
-    def __init__(self, services: AppServices, parent: QWidget | None = None):
+    def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.services = services
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(['Status', 'Sender', 'Beginn', 'Ende', 'Titel'])
-        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         add_btn = QPushButton('+ Timer anlegen')
         add_btn.clicked.connect(self._add)
@@ -125,7 +135,7 @@ class TimersView(QWidget):
 
     def refresh(self) -> None:
         by_id = {c.id: c for c in all_channels()}
-        jobs = self.services.timer_manager.list()
+        jobs = self.services.timer_manager.list_jobs()
         self.table.setRowCount(len(jobs))
         state_icons = {
             'scheduled': '🕐',
@@ -145,12 +155,12 @@ class TimersView(QWidget):
             ]
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
-                item.setData(Qt.UserRole, j.id)
+                item.setData(Qt.ItemDataRole.UserRole, j.id)
                 self.table.setItem(row, col, item)
 
     def _add(self) -> None:
         dialog = TimerDialog(self.services, self)
-        if dialog.exec() == QDialog.Accepted:
+        if dialog.exec() == QDialog.DialogCode.Accepted:
             dialog.create_timer()
             self.refresh()
 
@@ -159,7 +169,7 @@ class TimersView(QWidget):
         if item is None:
             return
         try:
-            self.services.timer_manager.remove(item.data(Qt.UserRole))
+            self.services.timer_manager.remove(item.data(Qt.ItemDataRole.UserRole))
         except KeyError as e:
             self.status.setText(str(e))
         self.refresh()

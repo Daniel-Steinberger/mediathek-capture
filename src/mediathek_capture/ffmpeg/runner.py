@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 class FfmpegError(RuntimeError):
-    def __init__(self, returncode: int, stderr_tail: str):
+    def __init__(self, returncode: int, stderr_tail: str) -> None:
         super().__init__(f'ffmpeg exit {returncode}:\n{stderr_tail}')
         self.returncode = returncode
         self.stderr_tail = stderr_tail
@@ -42,6 +42,7 @@ async def run_ffmpeg(
                 except ValueError:
                     pass
 
+    assert proc.stderr is not None  # PIPE wurde oben gesetzt
     stderr_data, _ = await asyncio.gather(proc.stderr.read(), read_progress())
     rc = await proc.wait()
     if rc != 0:

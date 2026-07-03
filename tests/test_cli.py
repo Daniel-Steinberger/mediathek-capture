@@ -152,6 +152,7 @@ class TestRecordCommand:
         class FakeRecorder:
             def __init__(self, session, *a, on_progress=None, **kw):
                 calls['session'] = session
+                assert on_progress is not None
                 on_progress('video', 1, 2)
 
             def stop(self):
@@ -227,6 +228,7 @@ class TestProbeCommand:
 
         class FakeProber:
             def __init__(self, *a, on_progress=None, **kw):
+                assert on_progress is not None
                 on_progress('teste')
 
             async def find_oldest(self, n, lookback):
@@ -329,6 +331,7 @@ class TestExtendExportCut:
 
     def test_export(self, cli_env, session_in_store, monkeypatch):
         async def fake_export(session, store, output=None, on_progress=None):
+            assert on_progress is not None
             on_progress(0.5)
             return store.path(session.id) / 'export' / 'fertig.mkv'
 
@@ -455,6 +458,7 @@ class TestDownload:
 
         async def fake_ffmpeg(args, on_progress=None, duration_hint_s=None):
             captured['args'] = args
+            assert on_progress is not None
             on_progress(1.0)
 
         monkeypatch.setattr(cli, 'run_ffmpeg', fake_ffmpeg)
@@ -502,7 +506,7 @@ class TestTimerCommands:
                 self.jobs[job.id] = job
                 return job
 
-            def list(self):
+            def list_jobs(self):
                 return list(self.jobs.values())
 
             def remove(self, job_id):

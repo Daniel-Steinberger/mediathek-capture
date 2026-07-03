@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable, Coroutine
 from datetime import datetime
-from typing import Callable
+from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
@@ -120,10 +121,13 @@ class AppServices(QObject):
             recorder.stop()
 
 
-def run_bg(coro, error_cb: Callable[[str], None] | None = None) -> asyncio.Task:
+def run_bg(
+    coro: Coroutine[Any, Any, object],
+    error_cb: Callable[[str], None] | None = None,
+) -> asyncio.Task[object | None]:
     """Coroutine als Task starten; Fehler loggen und optional melden."""
 
-    async def wrapper():
+    async def wrapper() -> object | None:
         try:
             return await coro
         except Exception as e:  # GUI soll weiterleben

@@ -20,6 +20,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   Collector abgeräumt werden
 
 ### Changed
+- Konsequente Typisierung eingeführt: ty (Astral) als blockierender
+  Typcheck über src und tests im Pre-Commit-Hook; ruff-ANN-Regeln erzwingen
+  vollständige Annotationen in src. Dabei behoben: Qt6-Enums auf scoped
+  Form modernisiert, None-Guards für `QTableWidget.item()`,
+  `TimerManager.list()` zu `list_jobs()` umbenannt (builtin-Beschattung),
+  QDateTime-Konstruktion im Timer-Dialog stub-konform
 - Lint-Regelgruppen B, PLE, LOG, G, DTZ und RUF aktiviert (TC bewusst nicht);
   Funde behoben: `zip(strict=True)` in der Schema-Erkennung, explizite
   Zeitzonen statt naiver `datetime.now()`/`date.today()`, asyncio-Task-

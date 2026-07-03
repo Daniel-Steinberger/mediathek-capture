@@ -58,7 +58,14 @@ quote-style = "single"
 # Zeitzonen (DTZ, wichtig für Timer/EPG), ruff-eigene (RUF).
 # Bewusst NICHT aktiv: TC (TYPE_CHECKING-Blöcke widersprechen der
 # Top-of-File-Import-Konvention und sind mit pydantic heikel).
-select = ["E4", "E7", "E9", "F", "I", "B", "PLE", "LOG", "G", "DTZ", "RUF"]
+select = ["E4", "E7", "E9", "F", "I", "B", "PLE", "LOG", "G", "DTZ", "RUF", "ANN"]
+# ANN401: Any ist in Randfällen (JSON-Antworten, mpv-Property-Werte) korrekt
+ignore = ["ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+# Annotationspflicht gilt für den Quellcode; in Tests erzeugen
+# Fixtures/Fakes/Monkeypatches nur Rauschen
+"tests/*" = ["ANN"]
 
 [tool.ruff.lint.flake8-bugbear]
 # typer nutzt Funktionsaufrufe in Argument-Defaults als API (B008-Fehlalarm)
@@ -78,4 +85,5 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-qt>=4.5.0",
     "ruff>=0.15.20",
+    "ty>=0.0.56",
 ]

@@ -24,7 +24,7 @@ class SegmentDownloader:
         client: httpx.AsyncClient,
         monitor: ConnectivityMonitor,
         per_host: int = 6,
-    ):
+    ) -> None:
         self._client = client
         self._monitor = monitor
         self._sem = asyncio.Semaphore(per_host)

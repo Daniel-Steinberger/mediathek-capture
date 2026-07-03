@@ -44,7 +44,7 @@ class TimerManager:
         monitor: ConnectivityMonitor,
         path: Path | None = None,
         on_event: Callable[[TimerJob, str], None] | None = None,
-    ):
+    ) -> None:
         self.cfg = cfg
         self.store = store
         self.client = client
@@ -109,7 +109,7 @@ class TimerManager:
             task.cancel()
         self.save()
 
-    def list(self) -> list[TimerJob]:
+    def list_jobs(self) -> list[TimerJob]:
         return sorted(self.jobs.values(), key=lambda j: j.start)
 
     # --- Ausführung ---

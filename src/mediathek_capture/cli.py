@@ -6,9 +6,10 @@ import asyncio
 import logging
 import re
 import signal
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import Never, Optional
 
 import typer
 
@@ -49,25 +50,25 @@ def _setup_logging(verbose: bool = False) -> None:
 
 
 @app.callback()
-def _main_callback(verbose: bool = typer.Option(False, '--verbose', '-v')):
+def _main_callback(verbose: bool = typer.Option(False, '--verbose', '-v')) -> None:
     _setup_logging(verbose)
 
 
 class Ctx:
-    def __init__(self):
+    def __init__(self) -> None:
         self.cfg = load_config()
         self.client = make_client(self.cfg.connect_timeout_s, self.cfg.read_timeout_s)
         self.monitor = ConnectivityMonitor(self.client)
         self.store = SessionStore(self.cfg.recordings_path)
 
-    async def close(self):
+    async def close(self) -> None:
         await self.client.aclose()
 
 
-def run_async(coro_fn):
+def run_async(coro_fn: Callable[[Ctx], Awaitable[None]]) -> None:
     """Führt eine async Funktion mit frischem Ctx aus."""
 
-    async def wrapper():
+    async def wrapper() -> None:
         ctx = Ctx()
         try:
             return await coro_fn(ctx)
@@ -104,7 +105,7 @@ def parse_time(text: str) -> datetime:
 
 
 @app.command()
-def channels(group: Optional[str] = typer.Option(None, help='Nach Gruppe filtern')):
+def channels(group: Optional[str] = typer.Option(None, help='Nach Gruppe filtern')) -> None:
     """Verfügbare Sender auflisten."""
     for ch in all_channels():
         if group and ch.group.lower() != group.lower():
@@ -115,10 +116,10 @@ def channels(group: Optional[str] = typer.Option(None, help='Nach Gruppe filtern
 
 
 @app.command()
-def info(sender: str):
+def info(sender: str) -> None:
     """Verfügbare Qualitäten und Tonspuren eines Senders anzeigen."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         ch = get_channel(sender)
         if not ch.master_url:
             typer.echo(f'{ch.name}: kein Livestream hinterlegt')
@@ -146,10 +147,10 @@ def record(
     audio_lang: Optional[str] = typer.Option(None, help='Tonspur-Sprache, z.B. deu'),
     title: Optional[str] = typer.Option(None, '--title', '-t'),
     export: bool = typer.Option(True, help='Nach der Aufnahme zu MKV zusammenbauen'),
-):
+) -> None:
     """Livestream eines Senders aufzeichnen (Strg+C beendet sauber)."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         ch = get_channel(sender)
         if not ch.master_url:
             typer.echo(f'{ch.name}: kein Livestream hinterlegt')
@@ -206,10 +207,10 @@ def probe(
     sender: str,
     quality: str = typer.Option('best', '--quality', '-q'),
     lookback: str = typer.Option('12h', help='Maximale Rückschau'),
-):
+) -> None:
     """Ermitteln, wie weit ein Livestream in die Vergangenheit abrufbar ist."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         ch = get_channel(sender)
         if not ch.master_url:
             typer.echo(f'{ch.name}: kein Livestream hinterlegt')
@@ -258,12 +259,12 @@ def extend(
     back: Optional[str] = typer.Option(None, help='Vorne anfügen, z.B. 30m'),
     to: Optional[str] = typer.Option(None, help='Vorne anfügen bis Uhrzeit HH:MM'),
     forward: Optional[str] = typer.Option(None, help='Hinten anfügen, z.B. 10m'),
-):
+) -> None:
     """Eine Aufnahme vorne (Vergangenheit, per Probing) oder hinten erweitern."""
     if not (back or to or forward):
         raise typer.BadParameter('Eine Richtung angeben: --back/--to/--forward')
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         session = ctx.store.resolve(session_id)
         if back or to:
             results = await extend_back(
@@ -297,10 +298,10 @@ def extend(
 def export(
     session_id: str,
     output: Optional[Path] = typer.Option(None, '--output', '-o'),
-):
+) -> None:
     """Session aus dem Segment-Cache zu einer MKV-Datei zusammenbauen."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         session = ctx.store.resolve(session_id)
         out = await export_session(
             session,
@@ -321,10 +322,10 @@ def cut(
     end: str = typer.Option(..., help='Out-Punkt, Sekunden oder HH:MM:SS'),
     smart: bool = typer.Option(False, help='Framegenau (Ränder re-encodieren)'),
     output: Optional[Path] = typer.Option(None, '--output', '-o'),
-):
+) -> None:
     """Aufnahme zuschneiden (Standard: verlustfrei an Keyframes)."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         session = ctx.store.resolve(session_id)
         preview = ctx.store.path(session.id) / 'preview.mkv'
         if not preview.exists():
@@ -352,7 +353,7 @@ def cut(
     run_async(_run)
 
 
-def _epg_db_path():
+def _epg_db_path() -> Path:
     return cache_dir() / 'epg.sqlite'
 
 
@@ -361,10 +362,10 @@ def epg(
     sender: str,
     day: str = typer.Option('heute', help='heute | morgen | YYYY-MM-DD'),
     refresh: bool = typer.Option(False, help='Cache umgehen'),
-):
+) -> None:
     """Tagesprogramm eines Senders anzeigen."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         ch = get_channel(sender)
         if not ch.epg_provider:
             typer.echo(f'{ch.name}: keine EPG-Quelle hinterlegt')
@@ -401,10 +402,10 @@ def search(
     days: int = typer.Option(2, help='EPG-Zeitraum: heute + N-1 Folgetage'),
     vod: bool = typer.Option(False, help='Stattdessen Mediatheken (VOD) durchsuchen'),
     limit: int = typer.Option(25, help='Maximale Trefferzahl'),
-):
+) -> None:
     """Freitext-Suche über das Programm aller Sender (fuzzy, bestes Match zuerst)."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         if vod:
             results = await search_vod(ctx.client, ctx.monitor, text, size=limit)
             for r in results:
@@ -443,10 +444,10 @@ def search(
 def download(
     url: str,
     output: Optional[Path] = typer.Option(None, '--output', '-o'),
-):
+) -> None:
     """Ein Mediathek-Video (m3u8/mp4-URL, z.B. aus 'search --vod') herunterladen."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         out = output or Path(url.split('/')[-1].split('?')[0] or 'video.mkv')
         if out.suffix not in ('.mkv', '.mp4'):
             out = out.with_suffix('.mkv')
@@ -463,10 +464,10 @@ def download(
 
 
 @app.command()
-def sessions():
+def sessions() -> None:
     """Vorhandene Aufnahme-Sessions auflisten."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         for s in ctx.store.list_sessions():
             parts = []
             for kind, _ in s.tracks:
@@ -490,10 +491,10 @@ def timer_add(
     post: Optional[str] = typer.Option(None, help='Nachlaufpuffer (Default aus Config)'),
     quality: str = typer.Option('best', '--quality', '-q'),
     audio_lang: Optional[str] = typer.Option(None),
-):
+) -> None:
     """Timer-Aufnahme anlegen (Zeiten manuell)."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         ch = get_channel(sender)
         mgr = TimerManager(ctx.cfg, ctx.store, ctx.client, ctx.monitor)
         start_dt, end_dt = parse_time(start), parse_time(end)
@@ -518,10 +519,10 @@ def timer_add_epg(
     text: str,
     days: int = typer.Option(3, help='Suchzeitraum in Tagen'),
     quality: str = typer.Option('best', '--quality', '-q'),
-):
+) -> None:
     """Timer aus der EPG-Suche anlegen (nächste künftige Sendung, bester Treffer)."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         cache = EpgCache(_epg_db_path(), ctx.cfg.epg_ttl_s)
         try:
             day_list = [datetime.now().astimezone().date() + timedelta(days=i) for i in range(days)]
@@ -554,12 +555,12 @@ def timer_add_epg(
 
 
 @timer_app.command('list')
-def timer_list():
+def timer_list() -> None:
     """Alle Timer anzeigen."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         mgr = TimerManager(ctx.cfg, ctx.store, ctx.client, ctx.monitor)
-        for j in mgr.list():
+        for j in mgr.list_jobs():
             typer.echo(
                 f'{j.id}  [{j.state:9s}] {j.channel_id:14s} '
                 f'{j.start:%a %d.%m. %H:%M}-{j.end:%H:%M}  {j.title}'
@@ -571,10 +572,10 @@ def timer_list():
 
 
 @timer_app.command('rm')
-def timer_rm(job_id: str):
+def timer_rm(job_id: str) -> None:
     """Timer löschen."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         mgr = TimerManager(ctx.cfg, ctx.store, ctx.client, ctx.monitor)
         mgr.remove(job_id)
         typer.echo('Gelöscht.')
@@ -583,16 +584,16 @@ def timer_rm(job_id: str):
 
 
 @app.command()
-def daemon():
+def daemon() -> None:
     """Timer-Daemon: wartet auf fällige Timer und zeichnet auf (Strg+C beendet)."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         mgr = TimerManager(ctx.cfg, ctx.store, ctx.client, ctx.monitor)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, stop.set)
-        pending = [j for j in mgr.list() if j.state == 'scheduled']
+        pending = [j for j in mgr.list_jobs() if j.state == 'scheduled']
         typer.echo(f'Timer-Daemon läuft, {len(pending)} Timer eingeplant.')
         await mgr.run(stop)
 
@@ -600,7 +601,7 @@ def daemon():
 
 
 @app.command()
-def gui():
+def gui() -> Never:
     """Grafische Oberfläche starten."""
     from .gui.app import run_gui
 
@@ -608,10 +609,10 @@ def gui():
 
 
 @app.command()
-def ntp():
+def ntp() -> None:
     """Systemzeit gegen NTP prüfen."""
 
-    async def _run(ctx: Ctx):
+    async def _run(ctx: Ctx) -> None:
         checker = NtpChecker(ctx.cfg.ntp_server)
         status = await checker.check()
         if status.offset_s is None:

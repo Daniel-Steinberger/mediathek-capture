@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from ...channels import all_channels
 from ...ffmpeg.runner import run_ffmpeg
+from ...models import EpgEntry
 from ...search.mediathekview import VodResult, search_vod
 from ...search.ranking import search_epg
 from ..services import AppServices, run_bg
@@ -32,7 +34,7 @@ DEBOUNCE_MS = 400
 class SearchView(QWidget):
     timer_created = Signal()
 
-    def __init__(self, services: AppServices, parent: QWidget | None = None):
+    def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.services = services
         self._results: list = []
@@ -52,10 +54,10 @@ class SearchView(QWidget):
 
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(['Sender', 'Zeit', 'Titel', 'Details'])
-        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         self.action_btn = QPushButton('Timer anlegen')
         self.action_btn.clicked.connect(self._do_action)
@@ -142,7 +144,7 @@ class SearchView(QWidget):
         else:
             self._download_vod(result)
 
-    def _create_timer(self, entry) -> None:
+    def _create_timer(self, entry: EpgEntry) -> None:
         by_id = {c.id: c for c in all_channels()}
         channel = by_id.get(entry.channel_id)
         if channel is None or not channel.master_url:

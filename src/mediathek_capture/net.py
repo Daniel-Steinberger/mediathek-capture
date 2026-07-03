@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import TypeVar
 
 import httpx
 
 log = logging.getLogger(__name__)
+
+T = TypeVar('T')
 
 USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) mediathek-capture/0.1'
 
@@ -48,7 +51,7 @@ class ConnectivityMonitor:
     PROBE_MAX_INTERVAL_S = 30.0
     DEFAULT_PROBE_URL = 'https://connectivitycheck.gstatic.com/generate_204'
 
-    def __init__(self, client: httpx.AsyncClient, probe_url: str | None = None):
+    def __init__(self, client: httpx.AsyncClient, probe_url: str | None = None) -> None:
         self._client = client
         self.probe_url = probe_url or self.DEFAULT_PROBE_URL
         self._consecutive_failures = 0
@@ -101,7 +104,7 @@ class ConnectivityMonitor:
                 continue
             self.report_success()
 
-    async def guarded(self, coro_factory: Callable[[], Awaitable]):
+    async def guarded(self, coro_factory: Callable[[], Awaitable[T]]) -> T:
         """Führt einen Request aus; bei Netzfehlern wird gemeldet und auf
         Wiederverbindung gewartet, dann erneut versucht (bis Erfolg oder
         Nicht-Netzwerk-Fehler)."""

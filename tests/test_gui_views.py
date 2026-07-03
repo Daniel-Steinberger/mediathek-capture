@@ -89,7 +89,7 @@ def epg_services(gui_services, monkeypatch):
 def select_channel(view: ChannelsView, channel_id: str) -> None:
     for i in range(view.list.count()):
         item = view.list.item(i)
-        ch = item.data(Qt.UserRole)
+        ch = item.data(Qt.ItemDataRole.UserRole)
         if ch is not None and ch.id == channel_id:
             view.list.setCurrentItem(item)
             return
@@ -160,7 +160,9 @@ class TestEpgView:
         view.set_channel(zdf_channel())
         assert view.table.rowCount() == 2
         assert '2 Sendungen' in view.status.text()
-        running_font = view.table.item(1, 2).font()
+        running_item = view.table.item(1, 2)
+        assert running_item is not None
+        running_font = running_item.font()
         assert running_font.bold()  # laufende Sendung fett
 
     def test_channel_without_provider(self, qtbot, epg_services):
@@ -217,14 +219,25 @@ class TestEpgView:
         qtbot.addWidget(view)
         view._record_selected()  # keine Auswahl -> no-op
 
+    def test_record_channel_without_stream(self, qtbot, epg_services):
+        view = EpgView(epg_services)
+        qtbot.addWidget(view)
         srf = get_channel('srf1')
-        srf_entry = epg_entry(channel_id='srf1')
-        FakeEpgCache.entries = [srf_entry]
+        FakeEpgCache.entries = [epg_entry(channel_id='srf1')]
         view.set_channel(srf)
         assert view.status.text()  # EPG geladen
         view.table.selectRow(0)
         view._record_selected()
         assert 'keinen aufnehmbaren Livestream' in view.status.text()
+
+    def test_record_with_vanished_item(self, qtbot, epg_services, monkeypatch):
+        view = EpgView(epg_services)
+        qtbot.addWidget(view)
+        view.set_channel(zdf_channel())
+        view.table.selectRow(0)
+        monkeypatch.setattr(view.table, 'item', lambda r, c: None)
+        view._record_selected()  # Zeile existiert nicht mehr -> no-op
+        assert not epg_services.timer_manager.jobs
 
 
 class TestSearchView:
@@ -312,6 +325,7 @@ class TestSearchView:
 
         async def fake_ffmpeg(args, on_progress=None, duration_hint_s=None):
             ffmpeg_calls.append(args)
+            assert on_progress is not None
             on_progress(0.5)
 
         monkeypatch.setattr(search_mod, 'run_ffmpeg', fake_ffmpeg)
@@ -440,6 +454,7 @@ class TestRecordingsView:
         view, _session = view_with_session
 
         async def fake_export(s, store, on_progress=None):
+            assert on_progress is not None
             on_progress(1.0)
             return store.path(s.id) / 'export' / 'out.mkv'
 
@@ -452,7 +467,7 @@ class TestRecordingsView:
         monkeypatch.setattr(
             rec_mod.QMessageBox,
             'question',
-            staticmethod(lambda *a, **kw: QMessageBox.Yes),
+            staticmethod(lambda *a, **kw: QMessageBox.StandardButton.Yes),
         )
         view._delete()
         assert view.table.rowCount() == 0
@@ -467,7 +482,9 @@ class TestRecordingsView:
         assert 'Erst die Aufnahme stoppen' in view.status.text()
         del gui_services._recorders[session.id]
         monkeypatch.setattr(
-            rec_mod.QMessageBox, 'question', staticmethod(lambda *a, **kw: QMessageBox.No)
+            rec_mod.QMessageBox,
+            'question',
+            staticmethod(lambda *a, **kw: QMessageBox.StandardButton.No),
         )
         view._delete()
         assert gui_services.store.path(session.id).exists()
@@ -495,7 +512,8 @@ class TestTimersView:
         view = TimersView(gui_services)
         qtbot.addWidget(view)
         assert view.table.rowCount() == 1
-        assert 'Sichtbar' in view.table.item(0, 4).text()
+        title_item = view.table.item(0, 4)
+        assert title_item is not None and 'Sichtbar' in title_item.text()
 
         view.table.selectRow(0)
         view._delete()
@@ -531,10 +549,10 @@ class TestTimersView:
     def test_add_button_accepted_and_rejected(self, qtbot, gui_services, monkeypatch):
         view = TimersView(gui_services)
         qtbot.addWidget(view)
-        monkeypatch.setattr(TimerDialog, 'exec', lambda self: QDialog.Accepted)
+        monkeypatch.setattr(TimerDialog, 'exec', lambda self: QDialog.DialogCode.Accepted)
         view._add()
         assert len(gui_services.timer_manager.jobs) == 1
-        monkeypatch.setattr(TimerDialog, 'exec', lambda self: QDialog.Rejected)
+        monkeypatch.setattr(TimerDialog, 'exec', lambda self: QDialog.DialogCode.Rejected)
         view._add()
         assert len(gui_services.timer_manager.jobs) == 1
 
@@ -555,7 +573,8 @@ class TestViewGaps:
         # neueste zuerst: 'Erste' liegt in Zeile 1 -> _reselect muss über
         # die nicht passende Zeile 0 hinweg iterieren
         for row in range(view.table.rowCount()):
-            if view.table.item(row, 0).data(Qt.UserRole) == first.id:
+            row_item = view.table.item(row, 0)
+            if row_item is not None and row_item.data(Qt.ItemDataRole.UserRole) == first.id:
                 view.table.selectRow(row)
         view.refresh()
         assert view.selected_id() == first.id

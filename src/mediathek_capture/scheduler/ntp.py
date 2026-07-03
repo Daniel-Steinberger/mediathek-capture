@@ -31,7 +31,7 @@ class NtpStatus:
 
 
 class NtpChecker:
-    def __init__(self, server: str = 'pool.ntp.org', timeout_s: float = 3.0):
+    def __init__(self, server: str = 'pool.ntp.org', timeout_s: float = 3.0) -> None:
         self.server = server
         self.timeout_s = timeout_s
         self.status = NtpStatus(offset_s=None, checked_at=None)

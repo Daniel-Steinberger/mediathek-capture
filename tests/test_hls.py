@@ -55,10 +55,16 @@ class TestLoadMaster:
 class TestSelectionHelpers:
     async def test_quality_selection(self, cdn, client, monitor):
         master = await load_master(client, monitor, cdn.master_url)
-        assert master.video_by_quality('best').resolution == '1920x1080'
-        assert master.video_by_quality('540p').resolution == '960x540'
+
+        def resolution(quality: str) -> str | None:
+            rendition = master.video_by_quality(quality)
+            assert rendition is not None
+            return rendition.resolution
+
+        assert resolution('best') == '1920x1080'
+        assert resolution('540p') == '960x540'
         # unbekannte Qualität fällt auf beste zurück
-        assert master.video_by_quality('4321p').resolution == '1920x1080'
+        assert resolution('4321p') == '1920x1080'
         assert master.default_video is master.videos[0]
 
     async def test_quality_without_videos(self, cdn, client, monitor):
@@ -69,7 +75,8 @@ class TestSelectionHelpers:
 
     async def test_audio_selection(self, cdn, client, monitor):
         master = await load_master(client, monitor, cdn.master_url)
-        assert master.audio_by_language('de').language == 'de'
+        de_audio = master.audio_by_language('de')
+        assert de_audio is not None and de_audio.language == 'de'
         assert master.audio_by_language('fr') is master.audios[0]  # Fallback: erste
         assert master.audio_by_language(None) is master.audios[0]
         master.audios = []

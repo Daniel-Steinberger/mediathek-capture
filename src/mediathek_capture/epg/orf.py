@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta
+from typing import Any
 
 import httpx
 
@@ -41,7 +42,7 @@ class OrfEpgProvider(EpgProvider):
             }
         return self._channel_ids
 
-    async def _get(self, client, monitor, url):
+    async def _get(self, client: httpx.AsyncClient, monitor: ConnectivityMonitor, url: str) -> Any:
         try:
             return await fetch_json(client, monitor, url, auth=AUTH)
         except httpx.HTTPStatusError as e:

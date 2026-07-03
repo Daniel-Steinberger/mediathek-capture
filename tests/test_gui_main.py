@@ -124,12 +124,15 @@ def cut_view(qtbot, gui_services, fake_mpv, monkeypatch, segment_files):
     from mediathek_capture.gui.player.mpv_widget import MpvWidget
     from mediathek_capture.gui.views.cut_view import CutView
 
+    class CutViewUnderTest(CutView):
+        test_session: object
+
     monkeypatch.setattr(cut_mod, 'run_bg', sync_run_bg)
     player = MpvWidget()
     qtbot.addWidget(player)
     transport = TransportBar(player)
     qtbot.addWidget(transport)
-    view = CutView(gui_services, transport)
+    view = CutViewUnderTest(gui_services, transport)
     qtbot.addWidget(view)
     session = make_media_session(gui_services.store, zdf_channel(), segment_files, audio=False)
     view.test_session = session

@@ -35,7 +35,12 @@ def _preload_local_libmpv() -> None:
         return
     ctypes.CDLL(str(candidates[-1]), mode=ctypes.RTLD_GLOBAL)
     original = ctypes.util.find_library
-    ctypes.util.find_library = lambda name: 'libmpv.so.2' if name == 'mpv' else original(name)
+
+    def find_library_with_local_mpv(name: str) -> str | None:
+        return 'libmpv.so.2' if name == 'mpv' else original(name)
+
+    # setattr statt Zuweisung: Modul-Funktionsattribute sind laut Stubs final
+    setattr(ctypes.util, 'find_library', find_library_with_local_mpv)  # noqa: B010
 
 
 try:
@@ -57,10 +62,10 @@ class MpvWidget(QWidget):
     duration_changed = Signal(float)
     playing_changed = Signal(bool)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setAttribute(Qt.WA_DontCreateNativeAncestors)
-        self.setAttribute(Qt.WA_NativeWindow)
+        self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
+        self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
         self.setStyleSheet('background-color: black;')
         self.setMinimumSize(320, 180)
         self.mpv: 'mpv.MPV | None' = None
@@ -72,7 +77,7 @@ class MpvWidget(QWidget):
                 'libmpv nicht gefunden, Video-Vorschau deaktiviert.\n'
                 'Installation: sudo apt install libmpv2'
             )
-            hint.setAlignment(Qt.AlignCenter)
+            hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
             hint.setStyleSheet('color: white;')
             layout.addWidget(hint)
             return
@@ -88,17 +93,17 @@ class MpvWidget(QWidget):
         )
 
         @self.mpv.property_observer('time-pos')
-        def _time_observer(_name, value):  # läuft im mpv-Thread!
+        def _time_observer(_name: str, value: float | None) -> None:  # läuft im mpv-Thread!
             if value is not None:
                 self.position_changed.emit(float(value))
 
         @self.mpv.property_observer('duration')
-        def _duration_observer(_name, value):
+        def _duration_observer(_name: str, value: float | None) -> None:
             if value is not None:
                 self.duration_changed.emit(float(value))
 
         @self.mpv.property_observer('pause')
-        def _pause_observer(_name, value):
+        def _pause_observer(_name: str, value: bool | None) -> None:
             self.playing_changed.emit(not bool(value))
 
     # --- Steuerung ---

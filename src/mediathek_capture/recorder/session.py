@@ -37,7 +37,7 @@ def local_name_for(n: int, url: str) -> str:
 
 
 class SessionStore:
-    def __init__(self, recordings_dir: Path):
+    def __init__(self, recordings_dir: Path) -> None:
         self.base = recordings_dir / 'sessions'
 
     def path(self, session_id: str) -> Path:

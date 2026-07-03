@@ -11,6 +11,12 @@ from mediathek_capture.scheduler.ntp import NtpChecker, NtpStatus
 from mediathek_capture.scheduler.timers import TimerManager
 
 
+class TrackedTimerManager(TimerManager):
+    """TimerManager mit deklariertem Event-Log für Tests."""
+
+    events: list[tuple[str, str]]
+
+
 class FakeNtpResponse:
     offset = 1.25
 
@@ -40,7 +46,7 @@ class TestNtpChecker:
         checker = NtpChecker('pool.test')
         status = await checker.check()
         assert status.offset_s is None
-        assert 'UDP' in status.error
+        assert status.error is not None and 'UDP' in status.error
         assert checker.offset_s == 0.0  # Fallback: Systemzeit
         assert not status.is_warning(2.0)
 
@@ -74,7 +80,7 @@ def manager(cfg, store, client, monitor, tmp_path, monkeypatch):
 
     monkeypatch.setattr(NtpChecker, 'check', fake_check)
     events = []
-    mgr = TimerManager(
+    mgr = TrackedTimerManager(
         cfg,
         store,
         client,
@@ -128,7 +134,7 @@ class TestTimerCrud:
     def test_list_sorted_by_start(self, manager):
         late = manager.add('zdf', 'Spät', soon(hours=2), soon(hours=3))
         early = manager.add('ard', 'Früh', soon(hours=1), soon(hours=2))
-        assert [j.id for j in manager.list()] == [early.id, late.id]
+        assert [j.id for j in manager.list_jobs()] == [early.id, late.id]
 
     def test_now_applies_ntp_offset(self, manager):
         manager.ntp.status = NtpStatus(offset_s=3600.0, checked_at=1.0)

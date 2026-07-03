@@ -301,6 +301,12 @@ def segment_files(tmp_path_factory) -> dict:
     }
 
 
+class AppServicesUnderTest(AppServices):
+    """AppServices mit deklariertem Zugriff auf das Fake-CDN."""
+
+    cdn: FakeCdn
+
+
 def zdf_channel() -> Channel:
     """Realer Sender, dessen master-URL vom Fake-Handler bedient wird."""
     from mediathek_capture.channels import get_channel
@@ -331,7 +337,7 @@ def gui_services(qapp, tmp_path, monkeypatch):
 
     monkeypatch.setattr(LiveRecorder, '_sleep_or_stop', fast_sleep)
 
-    services = AppServices()
+    services = AppServicesUnderTest()
     services.cdn = cdn
     yield services
     asyncio.run(services.shutdown())

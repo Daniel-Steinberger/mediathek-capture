@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from .mpv_widget import MpvWidget
 
 
 def fmt_time(seconds: float) -> str:
@@ -27,10 +29,10 @@ class TimelineWidget(QWidget):
 
     seek_requested = Signal(float)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setMinimumHeight(36)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.duration = 0.0
         self.position = 0.0
         self.mark_in: float | None = None
@@ -63,15 +65,15 @@ class TimelineWidget(QWidget):
             return 0.0
         return max(0.0, min(1.0, x / (self.width() - 1))) * self.duration
 
-    def mousePressEvent(self, event) -> None:
+    def mousePressEvent(self, event: QMouseEvent) -> None:
         if self.duration > 0:
             self.seek_requested.emit(self._t_for(int(event.position().x())))
 
-    def mouseMoveEvent(self, event) -> None:
-        if event.buttons() & Qt.LeftButton and self.duration > 0:
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if event.buttons() & Qt.MouseButton.LeftButton and self.duration > 0:
             self.seek_requested.emit(self._t_for(int(event.position().x())))
 
-    def paintEvent(self, _event) -> None:
+    def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         w, h = self.width(), self.height()
         p.fillRect(0, 0, w, h, QColor('#202020'))
@@ -108,7 +110,7 @@ class TimelineWidget(QWidget):
 class TransportBar(QWidget):
     """Play/Pause, Frame-Steps, Zeitanzeige, steuert ein MpvWidget."""
 
-    def __init__(self, player, parent: QWidget | None = None):
+    def __init__(self, player: MpvWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.player = player
         self.timeline = TimelineWidget()
@@ -147,8 +149,8 @@ class TransportBar(QWidget):
         layout.addLayout(buttons)
 
         self._duration = 0.0
-        self.player.position_changed.connect(self._on_position, Qt.QueuedConnection)
-        self.player.duration_changed.connect(self._on_duration, Qt.QueuedConnection)
+        self.player.position_changed.connect(self._on_position, Qt.ConnectionType.QueuedConnection)
+        self.player.duration_changed.connect(self._on_duration, Qt.ConnectionType.QueuedConnection)
 
     def _on_position(self, pos: float) -> None:
         self.timeline.set_position(pos)

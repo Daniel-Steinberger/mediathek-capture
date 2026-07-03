@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 
 from rapidfuzz import fuzz
 
@@ -25,7 +26,7 @@ class RankedEntry:
     score: float
 
     @property
-    def sort_key(self):
+    def sort_key(self) -> tuple[int, float, datetime]:
         return (-self.tier, -self.score, self.entry.start)
 
 

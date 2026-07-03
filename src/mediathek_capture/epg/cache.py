@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS epg_fetches (
 
 
 class EpgCache:
-    def __init__(self, db_path: Path, ttl_s: int = 6 * 3600):
+    def __init__(self, db_path: Path, ttl_s: int = 6 * 3600) -> None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(db_path)
         self._db.executescript(SCHEMA)
