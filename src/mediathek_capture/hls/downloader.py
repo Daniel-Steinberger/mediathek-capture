@@ -40,7 +40,7 @@ class SegmentDownloader:
 
         async with self._sem:
             last_state = 'error'
-            for attempt, delay in enumerate((0.0,) + RETRY_DELAYS):
+            for attempt, delay in enumerate((0.0, *RETRY_DELAYS)):
                 if delay:
                     await asyncio.sleep(delay)
                 resp = await self._monitor.guarded(lambda: self._client.get(url))

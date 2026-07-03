@@ -7,6 +7,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Changed
+- Lint-Regelgruppen B, PLE, LOG, G, DTZ und RUF aktiviert (TC bewusst nicht);
+  Funde behoben: `zip(strict=True)` in der Schema-Erkennung, explizite
+  Zeitzonen statt naiver `datetime.now()`/`date.today()`, asyncio-Task-
+  Referenzen in der GUI, Exception-Chaining
+- Gedankenstriche repo-weit durch Komma bzw. ASCII-Bindestrich ersetzt
+  (auch rückwirkend in der Git-History)
 - Codebasis auf ruff umgestellt: Single-Quote-Stil, sortierte Imports
   (alle top-of-file bis auf dokumentierte Ausnahmen), line-length 100
 - Formatierung wird automatisch erzwungen: Git-Pre-Commit-Hook

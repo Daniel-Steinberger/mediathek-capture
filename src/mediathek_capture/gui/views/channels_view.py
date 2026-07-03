@@ -23,7 +23,7 @@ class ChannelsView(QWidget):
     record_requested = Signal(object, str)  # Channel, quality
     channel_selected = Signal(object)  # Channel
 
-    QUALITIES = ['best', '1080p', '720p', '540p', '360p', '270p']
+    QUALITIES = ('best', '1080p', '720p', '540p', '360p', '270p')
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -36,7 +36,7 @@ class ChannelsView(QWidget):
         self.list.currentItemChanged.connect(self._on_selection)
 
         self.quality_box = QComboBox()
-        self.quality_box.addItems(self.QUALITIES)
+        self.quality_box.addItems(list(self.QUALITIES))
         preview_btn = QPushButton('▶ Vorschau')
         preview_btn.clicked.connect(self._emit_preview)
         record_btn = QPushButton('⏺ Aufnehmen')

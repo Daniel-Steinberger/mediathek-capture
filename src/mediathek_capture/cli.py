@@ -169,7 +169,7 @@ def record(
         target_end = parse_time(until) if until else None
         session = ctx.store.create(
             ch,
-            title or f'{ch.name} {datetime.now():%Y-%m-%d %H:%M}',
+            title or f'{ch.name} {datetime.now().astimezone():%Y-%m-%d %H:%M}',
             ch.master_url,
             video,
             audio,
@@ -224,7 +224,7 @@ def probe(
             tpl = detect_template(media)
         except SchemaNotRecognized as e:
             typer.echo(f'Namensschema nicht erkennbar: {e}')
-            raise typer.Exit(2)
+            raise typer.Exit(2) from None
 
         typer.echo(f'Template: {tpl.template}')
         for f in tpl.fields:
@@ -370,9 +370,9 @@ def epg(
             typer.echo(f'{ch.name}: keine EPG-Quelle hinterlegt')
             raise typer.Exit(1)
         if day == 'heute':
-            d = date.today()
+            d = datetime.now().astimezone().date()
         elif day == 'morgen':
-            d = date.today() + timedelta(days=1)
+            d = datetime.now().astimezone().date() + timedelta(days=1)
         else:
             d = date.fromisoformat(day)
 
@@ -419,7 +419,7 @@ def search(
 
         cache = EpgCache(_epg_db_path(), ctx.cfg.epg_ttl_s)
         try:
-            day_list = [date.today() + timedelta(days=i) for i in range(days)]
+            day_list = [datetime.now().astimezone().date() + timedelta(days=i) for i in range(days)]
             typer.echo(f'Lade EPG für {len(day_list)} Tag(e) ...')
             entries = await cache.get_days(ctx.client, ctx.monitor, all_channels(), day_list)
         finally:
@@ -524,7 +524,7 @@ def timer_add_epg(
     async def _run(ctx: Ctx):
         cache = EpgCache(_epg_db_path(), ctx.cfg.epg_ttl_s)
         try:
-            day_list = [date.today() + timedelta(days=i) for i in range(days)]
+            day_list = [datetime.now().astimezone().date() + timedelta(days=i) for i in range(days)]
             entries = await cache.get_days(ctx.client, ctx.monitor, all_channels(), day_list)
         finally:
             cache.close()

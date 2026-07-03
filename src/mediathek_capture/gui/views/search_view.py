@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, Signal
@@ -91,7 +91,7 @@ class SearchView(QWidget):
             run_bg(self._search_vod(query), self.status.setText)
 
     async def _search_epg(self, query: str) -> None:
-        days = [date.today() + timedelta(days=i) for i in range(3)]
+        days = [datetime.now().astimezone().date() + timedelta(days=i) for i in range(3)]
         entries = await self.services.epg_cache.get_days(
             self.services.client, self.services.monitor, all_channels(), days
         )

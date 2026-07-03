@@ -40,7 +40,7 @@ class TimerDialog(QDialog):
             if ch.master_url:
                 self.channel_box.addItem(ch.name, ch.id)
         self.title_edit = QLineEdit()
-        now = datetime.now()
+        now = datetime.now().astimezone()
         start_default = (now + timedelta(minutes=5)).replace(second=0, microsecond=0)
         self.start_edit = QDateTimeEdit(start_default)
         self.start_edit.setCalendarPopup(True)
@@ -102,7 +102,7 @@ class TimersView(QWidget):
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
 
-        add_btn = QPushButton('＋ Timer anlegen')
+        add_btn = QPushButton('+ Timer anlegen')
         add_btn.clicked.connect(self._add)
         del_btn = QPushButton('🗑 Löschen')
         del_btn.clicked.connect(self._delete)

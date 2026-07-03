@@ -46,6 +46,7 @@ class AppServices(QObject):
             on_event=lambda job, event: self.timer_event.emit(job.id, event),
         )
         self._recorders: dict[str, LiveRecorder] = {}
+        self._recorder_tasks: set[asyncio.Task] = set()
         self._timer_stop = asyncio.Event()
         self._timer_task: asyncio.Task | None = None
 
@@ -83,7 +84,7 @@ class AppServices(QObject):
             raise RuntimeError('Keine Video-Rendition gefunden')
         session = self.store.create(
             channel,
-            title or f'{channel.name} {datetime.now():%Y-%m-%d %H:%M}',
+            title or f'{channel.name} {datetime.now().astimezone():%Y-%m-%d %H:%M}',
             channel.master_url,
             video,
             audio,
@@ -107,7 +108,10 @@ class AppServices(QObject):
                 self._recorders.pop(session.id, None)
                 self.recording_finished.emit(session.id)
 
-        asyncio.create_task(_run())
+        # Referenz halten, sonst kann der GC den laufenden Task einsammeln
+        task = asyncio.create_task(_run())
+        self._recorder_tasks.add(task)
+        task.add_done_callback(self._recorder_tasks.discard)
         return session
 
     def stop_recording(self, session_id: str) -> None:

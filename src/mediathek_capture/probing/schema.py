@@ -58,7 +58,7 @@ def _column_width(strs: list[str]) -> int:
 
 def _fit_affine(ns: list[int], vals: list[int]) -> UrlField | None:
     base = vals[0] - ns[0]
-    if all(v - n == base for n, v in zip(ns, vals)):
+    if all(v - n == base for n, v in zip(ns, vals, strict=True)):
         return UrlField(kind='affine', width=1, base=base)
     return None
 
@@ -80,7 +80,7 @@ def _fit_ring(ns: list[int], vals: list[int]) -> UrlField | None:
         return None
     for b in {0, 1, min(vals)}:
         a = (vals[0] - b - ns[0]) % m
-        if all(((n + a) % m) + b == v for n, v in zip(ns, vals)):
+        if all(((n + a) % m) + b == v for n, v in zip(ns, vals, strict=True)):
             return UrlField(kind='ring', width=1, offset=a, modulus=m, base=b)
     return None
 
@@ -93,7 +93,7 @@ def _fit_div(
     for d in [*moduli, *DIV_CANDIDATES]:
         for a in [*offsets, 0, -1, 1]:
             base = vals[0] - (ns[0] + a) // d
-            if all((n + a) // d + base == v for n, v in zip(ns, vals)):
+            if all((n + a) // d + base == v for n, v in zip(ns, vals, strict=True)):
                 return UrlField(kind='div', width=1, offset=a, modulus=d, base=base)
     return None
 
@@ -167,7 +167,7 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
 
     # Zeitanker: erstes Segment mit PROGRAM-DATE-TIME
     ref_n, ref_time = ns[0], None
-    for seg, n in zip(segments, ns):
+    for seg, n in zip(segments, ns, strict=True):
         if seg.program_date_time is not None:
             ref_n, ref_time = n, seg.program_date_time
             break
@@ -184,7 +184,7 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
     )
 
     # Validierung: Template muss alle sichtbaren URLs exakt reproduzieren
-    for base, n, sp in zip(bases, ns, splits):
+    for base, n, sp in zip(bases, ns, splits, strict=True):
         rebuilt = tpl.url_for(n)
         expected = base + ('?' + sp.query if sp.query else '')
         if sp.query != query:

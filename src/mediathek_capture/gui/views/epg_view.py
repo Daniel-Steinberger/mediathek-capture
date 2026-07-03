@@ -32,7 +32,7 @@ class EpgView(QWidget):
         self.title_label = QLabel('Kein Sender gewählt')
         self.day_box = QComboBox()
         for i in range(8):
-            d = date.today() + timedelta(days=i)
+            d = datetime.now().astimezone().date() + timedelta(days=i)
             label = {0: 'Heute', 1: 'Morgen'}.get(i, f'{d:%a %d.%m.}')
             self.day_box.addItem(label, d)
         self.day_box.currentIndexChanged.connect(lambda _: self.reload())
