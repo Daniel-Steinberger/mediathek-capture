@@ -1,0 +1,38 @@
+[project]
+name = "mediathek-capture"
+version = "0.1.0"
+description = "Aufzeichnen und Herunterladen aus den Mediatheken/Livestreams der öffentlich-rechtlichen Sender"
+readme = "README.md"
+authors = [
+    { name = "Daniel Steinberger", email = "daniel.steinberger@dvs.ag" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "httpx[http2]>=0.28.1",
+    "m3u8>=6.0.0",
+    "ntplib>=0.4.0",
+    "platformdirs>=4.10.0",
+    "pydantic>=2.13.4",
+    "pyside6>=6.11.1",
+    "python-mpv>=1.0.8",
+    "qasync>=0.28.0",
+    "rapidfuzz>=3.14.5",
+    "typer>=0.26.8",
+]
+
+[project.scripts]
+mcap = "mediathek_capture.cli:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.11.21,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+]

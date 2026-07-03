@@ -1,0 +1,166 @@
+"""Hauptfenster: Senderliste | Tabs (EPG, Suche, Aufnahmen, Timer, Schnitt)
+über dem Player-Dock; Statusbar mit Online-/NTP-Anzeige."""
+
+from __future__ import annotations
+
+import logging
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QDockWidget,
+    QLabel,
+    QMainWindow,
+    QSplitter,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..models import Channel
+from .player.controls import TransportBar
+from .player.mpv_widget import MpvWidget
+from .services import AppServices, run_bg
+from .views.channels_view import ChannelsView
+from .views.cut_view import CutView
+from .views.epg_view import EpgView
+from .views.recordings_view import RecordingsView
+from .views.search_view import SearchView
+from .views.timers_view import TimersView
+
+log = logging.getLogger(__name__)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, services: AppServices):
+        super().__init__()
+        self.services = services
+        self.setWindowTitle("mediathek-capture")
+        self.resize(1400, 900)
+
+        # Player-Dock (unten)
+        self.player = MpvWidget()
+        self.transport = TransportBar(self.player)
+        player_box = QWidget()
+        pv = QVBoxLayout(player_box)
+        pv.setContentsMargins(4, 4, 4, 4)
+        pv.addWidget(self.player, 1)
+        pv.addWidget(self.transport)
+        dock = QDockWidget("Player", self)
+        dock.setWidget(player_box)
+        dock.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
+        self.addDockWidget(Qt.BottomDockWidgetArea, dock)
+
+        # Views
+        self.channels_view = ChannelsView()
+        self.epg_view = EpgView(services)
+        self.search_view = SearchView(services)
+        self.recordings_view = RecordingsView(services)
+        self.timers_view = TimersView(services)
+        self.cut_view = CutView(services, self.transport)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.epg_view, "Programm (EPG)")
+        self.tabs.addTab(self.search_view, "Suche")
+        self.tabs.addTab(self.recordings_view, "Aufnahmen")
+        self.tabs.addTab(self.timers_view, "Timer")
+        self.tabs.addTab(self.cut_view, "Schnitt")
+
+        splitter = QSplitter()
+        splitter.addWidget(self.channels_view)
+        splitter.addWidget(self.tabs)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([300, 1100])
+        self.setCentralWidget(splitter)
+
+        # Statusbar
+        self.online_label = QLabel("● online")
+        self.online_label.setStyleSheet("color: #4caf50;")
+        self.ntp_label = QLabel("NTP: prüfe ...")
+        self.statusBar().addPermanentWidget(self.ntp_label)
+        self.statusBar().addPermanentWidget(self.online_label)
+
+        # Verdrahtung
+        self.channels_view.preview_requested.connect(self._preview_channel)
+        self.channels_view.record_requested.connect(self._record_channel)
+        self.channels_view.channel_selected.connect(self.epg_view.set_channel)
+        self.epg_view.timer_created.connect(self.timers_view.refresh)
+        self.search_view.timer_created.connect(self.timers_view.refresh)
+        self.recordings_view.play_requested.connect(self._play_file)
+        self.recordings_view.cut_requested.connect(self._open_cut)
+        self.services.connectivity_changed.connect(self._on_connectivity)
+        self.services.timer_event.connect(self._on_timer_event)
+
+        # Erst starten, wenn der qasync-Loop läuft
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(0, lambda: run_bg(self._check_ntp()))
+
+    # --- Aktionen ---
+
+    def _preview_channel(self, channel: Channel) -> None:
+        if not self.player.available:
+            self.statusBar().showMessage("libmpv fehlt, Vorschau nicht möglich", 5000)
+            return
+        self.statusBar().showMessage(f"Live-Vorschau: {channel.name}", 3000)
+        self.transport.timeline.set_keyframes([])
+        self.transport.timeline.set_marks(None, None)
+        self.player.play(channel.master_url)
+
+    def _record_channel(self, channel: Channel, quality: str) -> None:
+        self.statusBar().showMessage(f"Starte Aufnahme: {channel.name} ({quality})", 5000)
+
+        async def _start():
+            await self.services.start_recording(channel, quality)
+            self.recordings_view.refresh()
+            self.tabs.setCurrentWidget(self.recordings_view)
+
+        run_bg(_start(), lambda msg: self.statusBar().showMessage(msg, 8000))
+
+    def _play_file(self, path: str) -> None:
+        if not self.player.available:
+            self.statusBar().showMessage("libmpv fehlt, Wiedergabe nicht möglich", 5000)
+            return
+        self.transport.timeline.set_keyframes([])
+        self.player.play(path)
+
+    def _open_cut(self, session_id: str) -> None:
+        self.tabs.setCurrentWidget(self.cut_view)
+        self.cut_view.load_session(session_id)
+
+    # --- Status ---
+
+    def _on_connectivity(self, online: bool) -> None:
+        if online:
+            self.online_label.setText("● online")
+            self.online_label.setStyleSheet("color: #4caf50;")
+        else:
+            self.online_label.setText("● offline, Aufnahmen pausiert, Reconnect läuft")
+            self.online_label.setStyleSheet("color: #f44336; font-weight: bold;")
+
+    def _on_timer_event(self, job_id: str, event: str) -> None:
+        texts = {
+            "started": f"Timer {job_id}: Aufnahme gestartet",
+            "done": f"Timer {job_id}: Aufnahme fertig",
+            "failed": f"Timer {job_id}: FEHLGESCHLAGEN",
+            "missed": f"Timer {job_id}: verpasst",
+        }
+        self.statusBar().showMessage(texts.get(event, f"Timer {job_id}: {event}"), 10000)
+        self.recordings_view.refresh()
+
+    async def _check_ntp(self) -> None:
+        status = await self.services.timer_manager.ntp.check()
+        if status.offset_s is None:
+            self.ntp_label.setText("NTP: nicht erreichbar")
+            self.ntp_label.setStyleSheet("color: #ff9800;")
+        elif status.is_warning(self.services.cfg.ntp_warn_offset_s):
+            self.ntp_label.setText(f"NTP: Uhr weicht {status.offset_s:+.1f} s ab!")
+            self.ntp_label.setStyleSheet("color: #f44336; font-weight: bold;")
+        else:
+            self.ntp_label.setText(f"NTP: ok ({status.offset_s:+.2f} s)")
+            self.ntp_label.setStyleSheet("")
+
+    def closeEvent(self, event) -> None:
+        self.player.close_player()
+        run_bg(self.services.shutdown())
+        super().closeEvent(event)

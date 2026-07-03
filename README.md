@@ -1,0 +1,107 @@
+# mediathek-capture
+
+Aufzeichnen und Herunterladen aus den Mediatheken und Livestreams der
+öffentlich-rechtlichen Sender (DE/AT/CH), mit GUI, EPG, Fuzzy-Suche,
+Timer-Aufnahmen und der Besonderheit, Livestreams **rückwirkend** über das
+Playlist-Fenster hinaus zu laden.
+
+📖 [Benutzerhandbuch](docs/benutzerhandbuch.md) ·
+🔍 [Technische Erkenntnisse](docs/erkenntnisse.md) ·
+📋 [Changelog](CHANGELOG.md) ·
+🗂 [Plandokumente](plans/)
+
+## Features
+
+- **~45 Sender** (ARD, ZDF, Dritte, WDR Lokalzeit, ORF, Arte, 3sat, KiKA, DW …)
+- **EPG** für ARD-, ZDF-Familie, ORF und SRF (SQLite-Cache)
+- **Freitext-Suche** über das Programm aller Sender, fuzzy, aber je konkreter
+  der Treffer, desto weiter oben (exakt > Präfix > Substring > fuzzy);
+  zusätzlich VOD-Suche über MediathekViewWeb mit Direkt-Download
+- **Segmentbasierte Live-Aufnahme**: AV-Segmente werden einzeln in einen
+  Session-Cache geladen (wiederaufnehmbar, nachträglich erweiterbar)
+- **Rückwärts-Probing**: Aus den systematischen Segmentnamen wird ein
+  URL-Template abgeleitet (inkl. umlaufender Zähler und Blockordner, z.B.
+  SWR); per binärer Suche mit Lücken-Toleranz wird ermittelt, wie weit das
+  CDN zurückreicht, beim SWR z.B. 8+ Stunden statt 2 Stunden Playlist-Fenster.
+  Zu spät gestartete Aufnahmen lassen sich so **vorne** verlängern, zu früh
+  beendete **hinten**.
+- **Timer** mit NTP-Prüfung der Systemzeit und konfigurierbarem
+  Sicherheitspuffer (früher starten / länger aufnehmen); verpasster Anfang
+  wird automatisch per Probing nachgeladen. Timer überleben Neustarts.
+- **Netzausfall-tolerant**: kurze Timeouts, automatischer Reconnect mit
+  Backoff; während des Ausfalls verpasste Segmente werden anhand der
+  Segmentnummern lückenlos nachgeladen.
+- **Vorschau & Schnitt**: eingebetteter mpv-Player (Live und Aufnahme),
+  framegenaues Seeken, In-/Out-Punkte, verlustfreier **Keyframe-Cut** oder
+  framegenauer **Smart-Cut** (nur Ränder werden re-encodiert).
+
+## Installation
+
+Voraussetzungen: Linux, `ffmpeg`/`ffprobe`, [uv](https://docs.astral.sh/uv/),
+für die GUI außerdem libmpv und das Qt-xcb-Plugin:
+
+```bash
+sudo apt install ffmpeg libmpv2 libxcb-cursor0
+uv sync
+```
+
+Ohne Root-Rechte funktioniert auch der eingebaute Fallback: die Bibliotheken
+aus `libmpv2`/`libxcb-cursor0` (via `apt-get download` + `dpkg-deb -x`) nach
+`~/.local/share/mediathek-capture/libmpv/` legen, sie werden beim GUI-Start
+automatisch vorgeladen. (Auf diesem Rechner ist das bereits eingerichtet.)
+
+## Benutzung
+
+```bash
+uv run mcap gui                  # grafische Oberfläche
+
+# CLI-Äquivalente:
+uv run mcap channels                       # Senderliste
+uv run mcap info "SWR RP"                  # Qualitäten/Tonspuren
+uv run mcap record "SWR RP" -d 30m -q 720p # sofort aufnehmen
+uv run mcap probe zdf                      # wie weit reicht das CDN zurück?
+uv run mcap extend <session> --back 60m    # Aufnahme vorne verlängern
+uv run mcap extend <session> --forward 10m # ... hinten verlängern
+uv run mcap export <session>               # Segment-Cache -> MKV
+uv run mcap cut <session> --start 12 --end 300 [--smart]
+uv run mcap epg orf2 --day morgen          # Tagesprogramm
+uv run mcap search "biathlon"              # Fuzzy-Suche über alle Sender
+uv run mcap search "rockpalast" --vod      # Mediatheken durchsuchen
+uv run mcap download <url>                 # VOD-Download
+uv run mcap timer add zdf --start "2026-07-05 20:15" --end "2026-07-05 21:45"
+uv run mcap timer add-epg "sportschau"     # Timer aus EPG-Suche
+uv run mcap daemon                         # Timer ausführen (headless)
+uv run mcap ntp                            # Systemzeit prüfen
+```
+
+In der GUI läuft der Timer-Daemon automatisch mit. Aufnahmen liegen unter
+`~/Videos/mediathek-capture/sessions/<id>/` (Segment-Cache, `session.json`,
+`preview.mkv`, `export/`). Konfiguration: `~/.config/mediathek-capture/config.toml`
+(Puffer, Timeouts, Probing-Limits, Aufnahmepfad).
+
+## Grenzen
+
+- **Encoder-Restart**: Enthält das Segmentschema einen Startzeitstempel-Ordner
+  (SWR-Muster), endet die Rückwärts-Reichweite am letzten Stream-Neustart.
+- **ORF**: EPG für weiter entfernte Zukunftstage ist über die API nicht
+  verfügbar; Streams sind teils geogeblockt (AT). Der API-Key in `epg/orf.py`
+  kann mit App-Versionen rotieren.
+- **SRF**: nur EPG/Suche, keine Livestream-URLs hinterlegt (geogeblockt).
+- Die EPG-Endpunkte (ARD, ZDF-Futura, ORF) sind inoffiziell, bei Ausfall
+  ist nur der jeweilige Provider in `src/mediathek_capture/epg/` anzupassen.
+- Token-geschützte Segment-URLs: Query wird aktuell gehalten und bei 403
+  erneuert; sind Tokens segmentgebunden, ist Probing für den Sender nicht
+  möglich (wird erkannt und deaktiviert).
+
+## Entwicklung
+
+```bash
+uv run pytest            # 22 Tests: Schema-Erkennung, Prober, Ranking, Resilienz
+```
+
+Architektur: Kernbibliothek (`hls/`, `probing/`, `recorder/`, `epg/`,
+`search/`, `scheduler/`, `ffmpeg/`) ist Qt-frei und async (httpx); die GUI
+(`gui/`, PySide6 + qasync + python-mpv) setzt nur darauf auf. Segmentnummern
+basieren auf der monotonen HLS `MEDIA-SEQUENCE`; Dateinamen-Zähler, die
+umlaufen (SWR: alle 2000), und Blockordner werden als Funktionen davon
+erkannt (`probing/schema.py`).

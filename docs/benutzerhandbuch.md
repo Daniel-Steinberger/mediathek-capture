@@ -1,0 +1,210 @@
+# Benutzerhandbuch mediathek-capture
+
+Dieses Handbuch beschreibt die Bedienung der grafischen Oberfläche und der
+Kommandozeile. Einen Kurzüberblick gibt die [README](../README.md); technische
+Hintergründe stehen in den [Erkenntnissen](erkenntnisse.md).
+
+## Inhalt
+
+1. [Installation & Start](#installation--start)
+2. [Die Oberfläche](#die-oberfläche)
+3. [Live-Vorschau und Sofortaufnahme](#live-vorschau-und-sofortaufnahme)
+4. [Programm (EPG) und Timer](#programm-epg-und-timer)
+5. [Suche: Programm und Mediatheken](#suche-programm-und-mediatheken)
+6. [Aufnahmen verwalten und erweitern](#aufnahmen-verwalten-und-erweitern)
+7. [Schneiden und Exportieren](#schneiden-und-exportieren)
+8. [Verhalten bei Netzwerkproblemen](#verhalten-bei-netzwerkproblemen)
+9. [Kommandozeile (mcap)](#kommandozeile-mcap)
+10. [Konfiguration](#konfiguration)
+11. [Fehlerbehebung](#fehlerbehebung)
+
+## Installation & Start
+
+```bash
+sudo apt install ffmpeg libmpv2 libxcb-cursor0   # Systemvoraussetzungen
+uv sync                                          # Python-Abhängigkeiten
+uv run mcap gui                                  # GUI starten
+```
+
+Ohne Root-Rechte: die Bibliotheken aus den Paketen `libmpv2` und
+`libxcb-cursor0` können per `apt-get download <paket>` + `dpkg-deb -x`
+entpackt und nach `~/.local/share/mediathek-capture/libmpv/` gelegt werden;
+die GUI lädt sie beim Start automatisch.
+
+## Die Oberfläche
+
+- **Links**: Senderliste mit Filterfeld, gruppiert nach ARD/ZDF/Dritte/
+  WDR Lokalzeit/ORF/SRF. Darunter Qualitätswahl und die Knöpfe
+  „▶ Vorschau" und „⏺ Aufnehmen".
+- **Mitte**: Tabs *Programm (EPG)*, *Suche*, *Aufnahmen*, *Timer*, *Schnitt*.
+- **Unten**: Player-Dock mit Zeitleiste (In-/Out-Marker, Keyframe-Ticks)
+  und Transportleiste (Play/Pause, ±5 s, Frame vor/zurück).
+- **Statusleiste**: NTP-Status (weicht die Systemuhr >2 s ab, erscheint eine
+  rote Warnung) und Online-Indikator (rot = Netzausfall, Aufnahmen pausieren
+  und setzen automatisch fort).
+
+## Live-Vorschau und Sofortaufnahme
+
+Sender in der Liste doppelklicken (oder „▶ Vorschau"), der Livestream läuft
+im eingebetteten Player. „⏺ Aufnehmen" startet sofort eine Aufnahme in der
+gewählten Qualität; sie erscheint im Tab *Aufnahmen* und läuft, bis sie dort
+mit „⏹ Stoppen" beendet wird.
+
+**Zu spät eingeschaltet?** Kein Problem: Aufnahme starten und anschließend im
+Tab *Aufnahmen* mit „⏪ Vorne erweitern" den verpassten Anfang nachladen -
+je nach Sender reicht das viele Stunden zurück (siehe
+[Erkenntnisse](erkenntnisse.md#wie-weit-reichen-die-cdns-zurück)).
+
+## Programm (EPG) und Timer
+
+Im Tab *Programm (EPG)* zeigt die Tabelle das Tagesprogramm des links
+gewählten Senders (Tag oben rechts umschaltbar, bis 7 Tage voraus; die
+laufende Sendung ist fett). Eine Sendung auswählen und
+„⏺ Aufnehmen / Timer anlegen" klicken:
+
+- Sendung liegt in der **Zukunft** → es wird ein Timer angelegt.
+- Sendung **läuft bereits** → die Aufnahme startet sofort, und der bereits
+  gesendete Teil wird automatisch per Rückwärts-Probing nachgeladen.
+
+Timer sind im Tab *Timer* sichtbar (Status: 🕐 geplant, ⏺ läuft, ✔ fertig,
+✘ fehlgeschlagen, ⚠ verpasst). „＋ Timer anlegen" öffnet einen Dialog für
+manuelle Zeiten inklusive **Sicherheitspuffer** (Vorlauf/Nachlauf, Standard
+2/10 min, in der Konfiguration änderbar), so bleibt Material zum
+nachträglichen Zuschneiden.
+
+Timer laufen, solange die GUI offen ist, oder headless über `mcap daemon`.
+Sie überleben Neustarts: ein beim Beenden laufender Timer setzt beim
+nächsten Start fort (die Aufnahme wird in derselben Session weitergeführt,
+die Lücke per Backfill geschlossen, sofern das CDN sie noch vorhält).
+
+Vor jeder Timer-Ausführung wird die **Systemzeit per NTP geprüft** und ein
+gemessener Versatz in die Startzeit eingerechnet.
+
+## Suche: Programm und Mediatheken
+
+Tab *Suche*, Freitext eingeben (ab 2 Zeichen, sucht automatisch):
+
+- **Programm (EPG)**: durchsucht das Programm *aller* Sender der nächsten
+  3 Tage. Die Treffer sind nach Güte sortiert, exakter Titel vor
+  Titel-Präfix vor Wort-Treffer vor unscharfem Treffer (Tippfehler wie
+  „biatlon" finden trotzdem Biathlon). „Timer anlegen" übernimmt Sendung,
+  Sender und Zeiten direkt.
+- **Mediatheken (VOD)**: durchsucht über MediathekViewWeb die Mediatheken
+  aller ÖR-Sender. „Herunterladen" speichert das Video (Standard:
+  `~/Videos/mediathek-capture/downloads/`).
+
+Sport- und Musiksendungen fehlen oft nachträglich in den Mediatheken -
+dafür gibt es die Live-Aufnahme mit Rückwärts-Probing.
+
+## Aufnahmen verwalten und erweitern
+
+Tab *Aufnahmen* listet alle Sessions mit Status und Segment-Fortschritt
+(Video/Audio, fehlende Segmente). Aktionen:
+
+| Aktion | Wirkung |
+|---|---|
+| ▶ Abspielen | baut `preview.mkv` (verlustfreies Remux) und spielt sie im Player |
+| ⏹ Stoppen | beendet eine laufende Aufnahme sauber |
+| ⏪ Vorne erweitern | lädt N Minuten Vergangenheit nach, probt zuerst per binärer Suche, wie weit das CDN zurückreicht |
+| ⏩ Hinten erweitern | hängt bereits gesendetes Material hinten an |
+| ✂ Schneiden | öffnet die Aufnahme im Schnitt-Tab |
+| 💾 Exportieren | baut die fertige MKV in `export/` |
+| 🗑 Löschen | entfernt die Session samt Segment-Cache |
+
+Nach dem Erweitern Vorschau/Export neu bauen (passiert bei „Abspielen"/
+„Exportieren" automatisch). Einzelne nicht mehr abrufbare Segmente werden
+übersprungen und als „fehlend" gezählt (kleiner Sprung im Bild).
+
+Jede Aufnahme liegt unter `~/Videos/mediathek-capture/sessions/<id>/`:
+`session.json` (Metadaten inkl. erkanntem URL-Schema), `segments_*.json`,
+`segments/video|audio/` (der Cache), `local_*.m3u8`, `preview.mkv`, `export/`.
+
+## Schneiden und Exportieren
+
+Im Tab *Schnitt* (erreichbar über ✂ bei einer Aufnahme):
+
+1. Die Vorschau wird gebaut und im Player geöffnet; die Zeitleiste zeigt
+   alle Keyframes als Ticks.
+2. Zur gewünschten Stelle seeken, Zeitleiste anklicken/ziehen, `±5 s`,
+   framegenau mit `,` (zurück) und `.` (vor), Pause mit `Leertaste`.
+3. **`I`** setzt den In-Punkt, **`O`** den Out-Punkt (auch per Button);
+   der markierte Bereich erscheint blau.
+4. Schnittmodus wählen:
+   - **Keyframe-Cut** (Standard): verlustfrei und schnell; der Anfang
+     snappt auf den Keyframe *vor* dem In-Punkt (der tatsächliche
+     Snap-Punkt wird angezeigt; bei den ÖR-Streams liegen Keyframes meist
+     alle 2-4 s).
+   - **Framegenau (Smart-Cut)**: exakter Schnitt; nur die Randstücke bis
+     zum nächsten Keyframe werden re-encodiert, der Rest wird kopiert
+     (nur h264/hevc).
+5. Dateiname eintragen und „✂ Schneiden & Exportieren", Ergebnis liegt im
+   `export/`-Ordner der Session.
+
+## Verhalten bei Netzwerkproblemen
+
+Kurze Timeouts (5 s Verbindungsaufbau, 10 s Lesen) sorgen dafür, dass ein
+Ausfall binnen Sekunden bemerkt wird. Dann:
+
+1. Statusleiste wird rot („offline, Aufnahmen pausiert, Reconnect läuft").
+2. Laufende Downloads pausieren (kein Abbruch), die Verbindung wird alle
+   5-30 s geprobt (Backoff).
+3. Nach der Wiederverbindung setzen die Aufnahmen automatisch fort.
+   Segmente, die währenddessen aus dem Playlist-Fenster gerutscht sind,
+   werden anhand des URL-Schemas **direkt per Nummer nachgeladen**, die
+   Aufnahme bleibt lückenlos, solange das CDN die Segmente noch vorhält.
+
+## Kommandozeile (mcap)
+
+Alle Funktionen gibt es auch ohne GUI (`uv run mcap <befehl> --help`):
+
+```bash
+mcap channels                     # Sender auflisten
+mcap info <sender>                # Qualitäten/Tonspuren zeigen
+mcap record <sender> -d 30m -q 720p [--audio-lang deu] [--until 21:45]
+mcap probe <sender> [--lookback 12h]     # CDN-Rückschau ermitteln
+mcap extend <session> --back 60m | --to 20:15 | --forward 10m
+mcap export <session> [-o datei.mkv]
+mcap cut <session> --start 12.5 --end 300 [--smart]
+mcap sessions                     # Aufnahmen auflisten
+mcap epg <sender> [--day morgen|YYYY-MM-DD]
+mcap search <text> [--vod] [--days 3]
+mcap download <url> [-o datei]
+mcap timer add <sender> --start "2026-07-05 20:15" --end "..." [--pre 2m --post 10m]
+mcap timer add-epg <text>         # Timer aus bestem EPG-Treffer
+mcap timer list | rm <id>
+mcap daemon                       # Timer headless ausführen
+mcap ntp                          # Systemzeit prüfen
+```
+
+Sender lassen sich per ID (`swr-rp`) oder Name (`"SWR RP"`) angeben,
+Sessions per ID-Fragment (`Kurztest`).
+
+## Konfiguration
+
+`~/.config/mediathek-capture/config.toml` (entsteht mit Defaults):
+
+| Schlüssel | Default | Bedeutung |
+|---|---|---|
+| `recordings_dir` | `~/Videos/mediathek-capture` | Ablageort |
+| `pre_pad_s` / `post_pad_s` | 120 / 600 | Timer-Sicherheitspuffer (s) |
+| `connect_timeout_s` / `read_timeout_s` | 5 / 10 | Netz-Timeouts |
+| `downloads_per_host` | 6 | parallele Segment-Downloads |
+| `probe_max_lookback_s` | 43200 | max. Rückschau beim Probing (12 h) |
+| `probe_window_k` | 3 | Lücken-Toleranzfenster (n±k) |
+| `epg_ttl_s` | 21600 | EPG-Cache-Gültigkeit (6 h) |
+| `ntp_server` / `ntp_warn_offset_s` | pool.ntp.org / 2.0 | NTP-Prüfung |
+
+## Fehlerbehebung
+
+- **„libmpv nicht gefunden" im Player** → `sudo apt install libmpv2` oder
+  Fallback-Verzeichnis einrichten (siehe Installation).
+- **GUI startet nicht (xcb-Plugin)** → `sudo apt install libxcb-cursor0`.
+- **„Kein Namensschema erkannt"** → dieser Stream hat keine berechenbaren
+  Segment-URLs; Aufnahme funktioniert, aber Erweitern/Probing nicht.
+- **Erweitern endet früher als gewünscht** → das CDN hält ältere Segmente
+  nicht mehr vor oder der Encoder wurde neu gestartet (Zeitstempel-Ordner im
+  Schema); die Meldung nennt das früheste verfügbare Segment.
+- **ORF-Stream spielt nicht** → Geoblocking (nur aus Österreich abrufbar);
+  das EPG funktioniert trotzdem.
+- **NTP nicht erreichbar** → UDP-Port 123 gefiltert; Timer laufen mit
+  Systemzeit weiter (Warnung in der Statusleiste).

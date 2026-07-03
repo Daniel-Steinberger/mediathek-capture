@@ -1,0 +1,43 @@
+# Changelog
+
+Alle nennenswerten Änderungen an diesem Projekt werden hier dokumentiert.
+Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
+Versionierung nach [SemVer](https://semver.org/lang/de/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-07-03
+
+Erste funktionsfähige Version.
+
+### Added
+- Senderliste mit ~45 ÖR-Livestreams (ARD, ZDF, Dritte, WDR Lokalzeit, ORF,
+  Arte, 3sat, KiKA, DW), mitgeliefert als `data/channels.json`
+- Segmentbasierte Live-Aufnahme mit Session-Cache (wiederaufnehmbar),
+  Qualitäts- und Tonspurwahl aus der Master-Playlist
+- Namensschema-Erkennung der Segment-URLs auf Basis der monotonen
+  `MEDIA-SEQUENCE` (affine Zähler, umlaufende Ringzähler, Blockordner)
+- Rückwärts-Probing: binäre Suche mit Lücken-Toleranz nach dem ältesten noch
+  auf dem CDN liegenden Segment; Aufnahmen lassen sich damit vorne über das
+  Playlist-Fenster hinaus verlängern (`mcap extend --back`), hinten via
+  `--forward`
+- EPG für ARD-Familie, ZDF (Futura-Endpunkt), ORF (tvthek-API) und SRF
+  (SRG Integration Layer) mit SQLite-Cache
+- Freitext-Suche über das Programm aller Sender mit Stufen-Ranking
+  (exakt > Präfix > Substring > fuzzy via rapidfuzz); VOD-Suche über
+  MediathekViewWeb inkl. Download
+- Timer-Aufnahmen mit NTP-Prüfung der Systemzeit, konfigurierbarem Vor-/
+  Nachlaufpuffer, Neustart-Recovery und automatischem Nachladen des
+  verpassten Anfangs per Probing
+- Netzausfall-Toleranz: kurze Timeouts, Offline-Erkennung, automatischer
+  Reconnect mit Backoff, lückenloser Segment-Backfill nach Wiederverbindung
+- Export des Segment-Caches zu MKV (verlustfreies Remux); Zuschnitt als
+  Keyframe-Cut (verlustfrei) oder Smart-Cut (framegenau, nur Ränder
+  re-encodiert)
+- GUI (PySide6 + qasync): Senderliste, EPG, Suche, Aufnahmen-, Timer- und
+  Schnitt-Tab, eingebetteter mpv-Player mit Timeline, In-/Out-Markern und
+  Frame-Steps; Statusleiste mit NTP- und Online-Anzeige
+- CLI `mcap` mit record/probe/extend/export/cut/epg/search/download/
+  timer/daemon/ntp/gui
+- Fallback-Loader für lokal (ohne Root) entpackte libmpv/libxcb-cursor
+- Testsuite (22 Tests): Schema-Erkennung, Prober, Ranking, Netz-Resilienz
