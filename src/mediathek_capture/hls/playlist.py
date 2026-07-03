@@ -44,11 +44,11 @@ class MasterInfo:
         """quality: "best" oder z.B. "720p"."""
         if not self.videos:
             return None
-        if quality == "best":
+        if quality == 'best':
             return self.videos[0]
-        want = quality.rstrip("p")
+        want = quality.rstrip('p')
         for r in self.videos:
-            if r.resolution and r.resolution.split("x")[-1] == want:
+            if r.resolution and r.resolution.split('x')[-1] == want:
                 return r
         return self.videos[0]
 
@@ -57,7 +57,7 @@ class MasterInfo:
             return None
         if language:
             for r in self.audios:
-                if (r.language or "").lower().startswith(language.lower()):
+                if (r.language or '').lower().startswith(language.lower()):
                     return r
         return self.audios[0]
 
@@ -71,16 +71,16 @@ async def load_master(
 
     if not pl.is_variant:
         # Direkt eine Media-Playlist: eine einzige gemuxte "Variante"
-        info.videos.append(Rendition(kind="muxed", playlist_url=url))
+        info.videos.append(Rendition(kind='muxed', playlist_url=url))
         return info
 
     audio_groups_with_uri: set[str] = set()
     for media in pl.media:
-        if media.type == "AUDIO" and media.uri:
+        if media.type == 'AUDIO' and media.uri:
             audio_groups_with_uri.add(media.group_id)
             info.audios.append(
                 Rendition(
-                    kind="audio",
+                    kind='audio',
                     group_id=media.group_id,
                     name=media.name,
                     language=media.language,
@@ -91,12 +91,12 @@ async def load_master(
     seen: set[tuple] = set()
     for variant in pl.playlists:
         si = variant.stream_info
-        res = f"{si.resolution[0]}x{si.resolution[1]}" if si.resolution else None
+        res = f'{si.resolution[0]}x{si.resolution[1]}' if si.resolution else None
         key = (res, si.bandwidth)
         if key in seen:
             continue
         seen.add(key)
-        kind = "video" if (si.audio and si.audio in audio_groups_with_uri) else "muxed"
+        kind = 'video' if (si.audio and si.audio in audio_groups_with_uri) else 'muxed'
         info.videos.append(
             Rendition(
                 kind=kind,

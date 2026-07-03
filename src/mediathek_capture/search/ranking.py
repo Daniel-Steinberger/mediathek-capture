@@ -30,20 +30,20 @@ class RankedEntry:
 
 
 def _normalize(text: str) -> str:
-    return re.sub(r"\s+", " ", text.casefold().strip())
+    return re.sub(r'\s+', ' ', text.casefold().strip())
 
 
 def score_entry(query_norm: str, entry: EpgEntry) -> RankedEntry | None:
     title = _normalize(entry.title)
     haystack = title
     if entry.subtitle:
-        haystack = f"{title} {_normalize(entry.subtitle)}"
+        haystack = f'{title} {_normalize(entry.subtitle)}'
 
     if title == query_norm:
         return RankedEntry(entry, 4, 100.0)
     if title.startswith(query_norm):
         return RankedEntry(entry, 3, 100.0 - (len(title) - len(query_norm)) * 0.1)
-    if re.search(rf"\b{re.escape(query_norm)}", haystack):
+    if re.search(rf'\b{re.escape(query_norm)}', haystack):
         return RankedEntry(entry, 2, 100.0 - (len(haystack) - len(query_norm)) * 0.05)
     if query_norm in haystack:
         return RankedEntry(entry, 2, 80.0)

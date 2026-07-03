@@ -26,7 +26,7 @@ class AppConfig(BaseModel):
     # EPG
     epg_ttl_s: int = 6 * 3600
     # NTP
-    ntp_server: str = "pool.ntp.org"
+    ntp_server: str = 'pool.ntp.org'
     ntp_warn_offset_s: float = 2.0
 
     @property
@@ -35,13 +35,13 @@ class AppConfig(BaseModel):
 
 
 def config_path() -> Path:
-    return config_dir() / "config.toml"
+    return config_dir() / 'config.toml'
 
 
 def load_config() -> AppConfig:
     path = config_path()
     if path.exists():
-        with path.open("rb") as f:
+        with path.open('rb') as f:
             return AppConfig(**tomllib.load(f))
     return AppConfig()
 
@@ -50,10 +50,10 @@ def save_config(cfg: AppConfig) -> None:
     lines = []
     for key, value in cfg.model_dump().items():
         if isinstance(value, str):
-            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+            escaped = value.replace('\\', '\\\\').replace('"', '\\"')
             lines.append(f'{key} = "{escaped}"')
         elif isinstance(value, bool):
-            lines.append(f"{key} = {str(value).lower()}")
+            lines.append(f'{key} = {str(value).lower()}')
         else:
-            lines.append(f"{key} = {value}")
-    atomic_write_text(config_path(), "\n".join(lines) + "\n")
+            lines.append(f'{key} = {value}')
+    atomic_write_text(config_path(), '\n'.join(lines) + '\n')

@@ -19,7 +19,7 @@ def fmt_time(seconds: float) -> str:
     ms = int((max(0.0, seconds) - s) * 1000)
     h, rest = divmod(s, 3600)
     m, sec = divmod(rest, 60)
-    return f"{h:d}:{m:02d}:{sec:02d}.{ms:03d}"
+    return f'{h:d}:{m:02d}:{sec:02d}.{ms:03d}'
 
 
 class TimelineWidget(QWidget):
@@ -74,7 +74,7 @@ class TimelineWidget(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(0, 0, w, h, QColor("#202020"))
+        p.fillRect(0, 0, w, h, QColor('#202020'))
 
         # Auswahl zwischen In und Out
         if self.mark_in is not None or self.mark_out is not None:
@@ -83,7 +83,7 @@ class TimelineWidget(QWidget):
             p.fillRect(min(x1, x2), 0, abs(x2 - x1), h, QColor(70, 130, 180, 90))
 
         # Keyframe-Ticks (unten)
-        p.setPen(QPen(QColor("#707070"), 1))
+        p.setPen(QPen(QColor('#707070'), 1))
         for t in self.keyframes:
             x = self._x_for(t)
             p.drawLine(x, h - 8, x, h)
@@ -91,16 +91,16 @@ class TimelineWidget(QWidget):
         # In/Out-Marker
         if self.mark_in is not None:
             x = self._x_for(self.mark_in)
-            p.setPen(QPen(QColor("#4caf50"), 2))
+            p.setPen(QPen(QColor('#4caf50'), 2))
             p.drawLine(x, 0, x, h)
         if self.mark_out is not None:
             x = self._x_for(self.mark_out)
-            p.setPen(QPen(QColor("#f44336"), 2))
+            p.setPen(QPen(QColor('#f44336'), 2))
             p.drawLine(x, 0, x, h)
 
         # Abspielposition
         x = self._x_for(self.position)
-        p.setPen(QPen(QColor("#ffffff"), 2))
+        p.setPen(QPen(QColor('#ffffff'), 2))
         p.drawLine(x, 0, x, h)
         p.end()
 
@@ -114,26 +114,26 @@ class TransportBar(QWidget):
         self.timeline = TimelineWidget()
         self.timeline.seek_requested.connect(self.player.seek)
 
-        self.play_btn = QPushButton("⏯")
+        self.play_btn = QPushButton('⏯')
         self.play_btn.setFixedWidth(40)
         self.play_btn.clicked.connect(self.player.toggle_pause)
-        back_frame = QPushButton("◀|")
-        back_frame.setToolTip("Ein Frame zurück (,)")
+        back_frame = QPushButton('◀|')
+        back_frame.setToolTip('Ein Frame zurück (,)')
         back_frame.setFixedWidth(36)
         back_frame.clicked.connect(lambda: self.player.frame_step(backwards=True))
-        fwd_frame = QPushButton("|▶")
-        fwd_frame.setToolTip("Ein Frame vor (.)")
+        fwd_frame = QPushButton('|▶')
+        fwd_frame.setToolTip('Ein Frame vor (.)')
         fwd_frame.setFixedWidth(36)
         fwd_frame.clicked.connect(lambda: self.player.frame_step())
-        back5 = QPushButton("-5s")
+        back5 = QPushButton('-5s')
         back5.setFixedWidth(40)
         back5.clicked.connect(lambda: self.player.seek_relative(-5))
-        fwd5 = QPushButton("+5s")
+        fwd5 = QPushButton('+5s')
         fwd5.setFixedWidth(40)
         fwd5.clicked.connect(lambda: self.player.seek_relative(5))
 
-        self.time_label = QLabel("0:00:00.000 / 0:00:00.000")
-        self.time_label.setStyleSheet("font-family: monospace;")
+        self.time_label = QLabel('0:00:00.000 / 0:00:00.000')
+        self.time_label.setStyleSheet('font-family: monospace;')
 
         buttons = QHBoxLayout()
         for btn in (self.play_btn, back5, back_frame, fwd_frame, fwd5):
@@ -152,7 +152,7 @@ class TransportBar(QWidget):
 
     def _on_position(self, pos: float) -> None:
         self.timeline.set_position(pos)
-        self.time_label.setText(f"{fmt_time(pos)} / {fmt_time(self._duration)}")
+        self.time_label.setText(f'{fmt_time(pos)} / {fmt_time(self._duration)}')
 
     def _on_duration(self, dur: float) -> None:
         self._duration = dur

@@ -83,7 +83,7 @@ class Prober:
                     resp = await self._monitor.guarded(lambda: self._client.head(url))
                     if resp.status_code in (405, 501):
                         resp = await self._monitor.guarded(
-                            lambda: self._client.get(url, headers={"Range": "bytes=0-1"})
+                            lambda: self._client.get(url, headers={'Range': 'bytes=0-1'})
                         )
                 except CONNECTIVITY_ERRORS:  # guarded gibt bei Dauerausfall weiter
                     continue
@@ -122,17 +122,17 @@ class Prober:
             if cand <= floor_n:
                 if await self.window_exists(floor_n):
                     good = floor_n
-                    self._on_progress(f"Lookback-Limit erreicht (n={floor_n})")
+                    self._on_progress(f'Lookback-Limit erreicht (n={floor_n})')
                 else:
                     bad = floor_n
                 break
             if await self.window_exists(cand):
                 good = cand
                 step *= 2
-                self._on_progress(f"verfügbar bei n={cand}, verdopple Schrittweite")
+                self._on_progress(f'verfügbar bei n={cand}, verdopple Schrittweite')
             else:
                 bad = cand
-                self._on_progress(f"nicht mehr verfügbar bei n={cand}, starte binäre Suche")
+                self._on_progress(f'nicht mehr verfügbar bei n={cand}, starte binäre Suche')
                 break
 
         # Phase B: binäre Suche auf der Grenze bad (weg) < good (da)
@@ -143,7 +143,7 @@ class Prober:
                     good = mid
                 else:
                     bad = mid
-                self._on_progress(f"binäre Suche: [{bad}, {good}]")
+                self._on_progress(f'binäre Suche: [{bad}, {good}]')
 
         # Phase C: lineare Feinabtastung, kleinstes n, das wirklich existiert.
         # Bei erreichtem Lookback-Limit (bad is None) nicht darunter suchen.
@@ -157,8 +157,11 @@ class Prober:
         oldest_time = self.template.time_for(oldest)
         lookback = (known_good_n - oldest) * seg_dur
         log.info(
-            "Ältestes verfügbares Segment: n=%d (%s), %.0f min zurück, %d Requests",
-            oldest, oldest_time, lookback / 60, self.stats.requests,
+            'Ältestes verfügbares Segment: n=%d (%s), %.0f min zurück, %d Requests',
+            oldest,
+            oldest_time,
+            lookback / 60,
+            self.stats.requests,
         )
         return ProbeResult(
             oldest_n=oldest,

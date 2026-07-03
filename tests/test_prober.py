@@ -2,20 +2,18 @@
 
 from datetime import datetime, timezone
 
-import pytest
-
 from mediathek_capture.models import SegmentTemplate, UrlField
 from mediathek_capture.probing.prober import Prober
 
 
 def make_template() -> SegmentTemplate:
     return SegmentTemplate(
-        template="https://cdn.example/seg_{0}.ts",
-        fields=[UrlField(kind="affine", width=1, base=0)],
+        template='https://cdn.example/seg_{0}.ts',
+        fields=[UrlField(kind='affine', width=1, base=0)],
         seg_duration=4.0,
         ref_n=10_000,
         ref_time=datetime(2026, 7, 3, 12, 0, 0, tzinfo=timezone.utc),
-        media_playlist_url="https://cdn.example/media.m3u8",
+        media_playlist_url='https://cdn.example/media.m3u8',
     )
 
 

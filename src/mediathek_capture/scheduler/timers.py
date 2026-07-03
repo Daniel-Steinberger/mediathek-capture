@@ -16,8 +16,12 @@ import httpx
 
 from ..channels import get_channel
 from ..config import AppConfig
+from ..ffmpeg.concat import export_session
+from ..hls.playlist import load_master
 from ..models import TimerJob
 from ..net import ConnectivityMonitor
+from ..recorder.extend import ExtendError, extend_back
+from ..recorder.live import LiveRecorder
 from ..recorder.session import SessionStore
 from ..storage.paths import atomic_write_text, data_dir
 from .ntp import NtpChecker
@@ -28,7 +32,7 @@ POLL_INTERVAL_S = 2.0
 
 
 def timers_path() -> Path:
-    return data_dir() / "timers.json"
+    return data_dir() / 'timers.json'
 
 
 class TimerManager:
@@ -56,13 +60,13 @@ class TimerManager:
 
     def load(self) -> None:
         if self.path.exists():
-            data = json.loads(self.path.read_text("utf-8"))
-            self.jobs = {j["id"]: TimerJob(**j) for j in data}
+            data = json.loads(self.path.read_text('utf-8'))
+            self.jobs = {j['id']: TimerJob(**j) for j in data}
         else:
             self.jobs = {}
 
     def save(self) -> None:
-        data = [j.model_dump(mode="json") for j in self.jobs.values()]
+        data = [j.model_dump(mode='json') for j in self.jobs.values()]
         atomic_write_text(self.path, json.dumps(data, indent=1))
 
     # --- Verwaltung ---
@@ -75,7 +79,7 @@ class TimerManager:
         end: datetime,
         pre_pad_s: int | None = None,
         post_pad_s: int | None = None,
-        quality: str = "best",
+        quality: str = 'best',
         audio_language: str | None = None,
         epg_ref: dict | None = None,
     ) -> TimerJob:
@@ -99,7 +103,7 @@ class TimerManager:
     def remove(self, job_id: str) -> None:
         job = self.jobs.pop(job_id, None)
         if job is None:
-            raise KeyError(f"Kein Timer {job_id!r}")
+            raise KeyError(f'Kein Timer {job_id!r}')
         task = self._running_tasks.pop(job_id, None)
         if task:
             task.cancel()
@@ -120,7 +124,7 @@ class TimerManager:
         await self.ntp.check()
         if self.ntp.status.is_warning(self.cfg.ntp_warn_offset_s):
             log.warning(
-                "Systemuhr weicht um %+.1f s ab, Timer rechnen den Offset ein",
+                'Systemuhr weicht um %+.1f s ab, Timer rechnen den Offset ein',
                 self.ntp.status.offset_s,
             )
         self._recover()
@@ -129,15 +133,15 @@ class TimerManager:
             await self.ntp.ensure_fresh()
             now = self.now()
             for job in list(self.jobs.values()):
-                if job.state != "scheduled" or job.id in self._running_tasks:
+                if job.state != 'scheduled' or job.id in self._running_tasks:
                     continue
                 rec_start = job.start - timedelta(seconds=job.pre_pad_s)
                 rec_end = job.end + timedelta(seconds=job.post_pad_s)
                 if now >= rec_end:
-                    job.state = "missed"
+                    job.state = 'missed'
                     self.save()
-                    self._on_event(job, "missed")
-                    log.warning("Timer %s (%s) verpasst", job.id, job.title)
+                    self._on_event(job, 'missed')
+                    log.warning('Timer %s (%s) verpasst', job.id, job.title)
                 elif now >= rec_start:
                     self._launch(job)
             try:
@@ -151,9 +155,9 @@ class TimerManager:
     def _recover(self) -> None:
         """Nach Neustart: abgebrochene 'running'-Jobs wieder einplanen."""
         for job in self.jobs.values():
-            if job.state == "running":
-                job.state = "scheduled"
-                log.info("Timer %s (%s) war unterbrochen, neu eingeplant", job.id, job.title)
+            if job.state == 'running':
+                job.state = 'scheduled'
+                log.info('Timer %s (%s) war unterbrochen, neu eingeplant', job.id, job.title)
         self.save()
 
     def _launch(self, job: TimerJob) -> None:
@@ -162,18 +166,13 @@ class TimerManager:
         task.add_done_callback(lambda t: self._running_tasks.pop(job.id, None))
 
     async def _run_job(self, job: TimerJob) -> None:
-        from ..ffmpeg.concat import export_session
-        from ..hls.playlist import load_master
-        from ..recorder.extend import ExtendError, extend_back
-        from ..recorder.live import LiveRecorder
-
         channel = get_channel(job.channel_id)
         rec_start = job.start - timedelta(seconds=job.pre_pad_s)
         rec_end = job.end + timedelta(seconds=job.post_pad_s)
-        log.info("Timer %s: starte Aufnahme %s (%s bis %s)", job.id, job.title, rec_start, rec_end)
-        job.state = "running"
+        log.info('Timer %s: starte Aufnahme %s (%s bis %s)', job.id, job.title, rec_start, rec_end)
+        job.state = 'running'
         self.save()
-        self._on_event(job, "started")
+        self._on_event(job, 'started')
 
         try:
             if job.session_id:
@@ -184,14 +183,20 @@ class TimerManager:
                 video = master.video_by_quality(job.quality)
                 audio = (
                     master.audio_by_language(job.audio_language)
-                    if video and video.kind == "video"
+                    if video and video.kind == 'video'
                     else None
                 )
                 if video is None:
-                    raise RuntimeError("Keine Video-Rendition gefunden")
+                    raise RuntimeError('Keine Video-Rendition gefunden')
                 session = self.store.create(
-                    channel, job.title, channel.master_url, video, audio,
-                    target_start=rec_start, target_end=rec_end, epg_ref=job.epg_ref,
+                    channel,
+                    job.title,
+                    channel.master_url,
+                    video,
+                    audio,
+                    target_start=rec_start,
+                    target_end=rec_end,
+                    epg_ref=job.epg_ref,
                 )
                 job.session_id = session.id
                 self.save()
@@ -203,23 +208,27 @@ class TimerManager:
             # rückwirkend per Probing laden
             try:
                 await extend_back(
-                    session, self.store, self.client, self.monitor, self.cfg,
+                    session,
+                    self.store,
+                    self.client,
+                    self.monitor,
+                    self.cfg,
                     to_time=rec_start,
                 )
             except ExtendError as e:
-                log.info("Timer %s: Rückwärts-Erweitern nicht möglich (%s)", job.id, e)
+                log.info('Timer %s: Rückwärts-Erweitern nicht möglich (%s)', job.id, e)
 
             await export_session(session, self.store)
-            job.state = "done"
+            job.state = 'done'
             self.save()
-            self._on_event(job, "done")
-            log.info("Timer %s: fertig (%s)", job.id, session.id)
+            self._on_event(job, 'done')
+            log.info('Timer %s: fertig (%s)', job.id, session.id)
         except asyncio.CancelledError:
-            job.state = "scheduled"
+            job.state = 'scheduled'
             self.save()
             raise
         except Exception:
-            job.state = "failed"
+            job.state = 'failed'
             self.save()
-            self._on_event(job, "failed")
-            log.exception("Timer %s fehlgeschlagen", job.id)
+            self._on_event(job, 'failed')
+            log.exception('Timer %s fehlgeschlagen', job.id)

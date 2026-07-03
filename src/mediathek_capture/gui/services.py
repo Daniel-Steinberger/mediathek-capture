@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime
 from typing import Callable
 
 from PySide6.QtCore import QObject, Signal
 
 from ..config import AppConfig, load_config
 from ..epg.cache import EpgCache
+from ..hls.playlist import load_master
 from ..models import Channel, RecordingSession
 from ..net import ConnectivityMonitor, make_client
 from ..recorder.live import LiveRecorder
@@ -35,9 +37,12 @@ class AppServices(QObject):
         self.monitor = ConnectivityMonitor(self.client)
         self.monitor.on_state_change.append(self.connectivity_changed.emit)
         self.store = SessionStore(self.cfg.recordings_path)
-        self.epg_cache = EpgCache(cache_dir() / "epg.sqlite", self.cfg.epg_ttl_s)
+        self.epg_cache = EpgCache(cache_dir() / 'epg.sqlite', self.cfg.epg_ttl_s)
         self.timer_manager = TimerManager(
-            self.cfg, self.store, self.client, self.monitor,
+            self.cfg,
+            self.store,
+            self.client,
+            self.monitor,
             on_event=lambda job, event: self.timer_event.emit(job.id, event),
         )
         self._recorders: dict[str, LiveRecorder] = {}
@@ -65,32 +70,30 @@ class AppServices(QObject):
     async def start_recording(
         self,
         channel: Channel,
-        quality: str = "best",
+        quality: str = 'best',
         audio_language: str | None = None,
         title: str | None = None,
     ) -> RecordingSession:
-        from datetime import datetime
-
-        from ..hls.playlist import load_master
-
         master = await load_master(self.client, self.monitor, channel.master_url)
         video = master.video_by_quality(quality)
         audio = (
-            master.audio_by_language(audio_language)
-            if video and video.kind == "video"
-            else None
+            master.audio_by_language(audio_language) if video and video.kind == 'video' else None
         )
         if video is None:
-            raise RuntimeError("Keine Video-Rendition gefunden")
+            raise RuntimeError('Keine Video-Rendition gefunden')
         session = self.store.create(
             channel,
-            title or f"{channel.name} {datetime.now():%Y-%m-%d %H:%M}",
+            title or f'{channel.name} {datetime.now():%Y-%m-%d %H:%M}',
             channel.master_url,
             video,
             audio,
         )
         recorder = LiveRecorder(
-            session, self.store, self.client, self.monitor, self.cfg,
+            session,
+            self.store,
+            self.client,
+            self.monitor,
+            self.cfg,
             on_progress=lambda kind, done, total: self.recording_progress.emit(
                 session.id, kind, done, total
             ),
@@ -120,7 +123,7 @@ def run_bg(coro, error_cb: Callable[[str], None] | None = None) -> asyncio.Task:
         try:
             return await coro
         except Exception as e:  # GUI soll weiterleben
-            log.exception("Hintergrund-Task fehlgeschlagen")
+            log.exception('Hintergrund-Task fehlgeschlagen')
             if error_cb:
                 error_cb(str(e))
 

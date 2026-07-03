@@ -17,7 +17,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) mediathek-capture/0.1"
+USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) mediathek-capture/0.1'
 
 # Fehler, die auf ein Netzwerkproblem (statt eine Server-Antwort) hindeuten
 CONNECTIVITY_ERRORS = (
@@ -35,7 +35,7 @@ def make_client(connect_timeout: float = 5.0, read_timeout: float = 10.0) -> htt
     return httpx.AsyncClient(
         timeout=timeout,
         follow_redirects=True,
-        headers={"User-Agent": USER_AGENT},
+        headers={'User-Agent': USER_AGENT},
         limits=httpx.Limits(max_connections=24, max_keepalive_connections=12),
     )
 
@@ -46,7 +46,7 @@ class ConnectivityMonitor:
     FAIL_THRESHOLD = 3
     PROBE_INTERVAL_S = 5.0
     PROBE_MAX_INTERVAL_S = 30.0
-    DEFAULT_PROBE_URL = "https://connectivitycheck.gstatic.com/generate_204"
+    DEFAULT_PROBE_URL = 'https://connectivitycheck.gstatic.com/generate_204'
 
     def __init__(self, client: httpx.AsyncClient, probe_url: str | None = None):
         self._client = client
@@ -65,16 +65,16 @@ class ConnectivityMonitor:
         if online == self.is_online:
             return
         if online:
-            log.info("Netzwerk wieder verfügbar, setze fort")
+            log.info('Netzwerk wieder verfügbar, setze fort')
             self._online.set()
         else:
-            log.warning("Netzwerk offline, pausiere und probe periodisch")
+            log.warning('Netzwerk offline, pausiere und probe periodisch')
             self._online.clear()
         for cb in self.on_state_change:
             try:
                 cb(online)
             except Exception:
-                log.exception("on_state_change-Callback fehlgeschlagen")
+                log.exception('on_state_change-Callback fehlgeschlagen')
 
     def report_success(self) -> None:
         self._consecutive_failures = 0
@@ -119,9 +119,7 @@ class ConnectivityMonitor:
             return result
 
 
-async def fetch_text(
-    client: httpx.AsyncClient, monitor: ConnectivityMonitor, url: str
-) -> str:
+async def fetch_text(client: httpx.AsyncClient, monitor: ConnectivityMonitor, url: str) -> str:
     """Text-Ressource laden, netzausfalltolerant; HTTP-Fehler werfen."""
     resp = await monitor.guarded(lambda: client.get(url))
     resp.raise_for_status()

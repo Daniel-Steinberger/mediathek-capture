@@ -20,7 +20,7 @@ from .runner import FfmpegError, ffprobe_json, keyframe_times, run_ffmpeg
 
 log = logging.getLogger(__name__)
 
-SMART_CUT_CODECS = {"h264", "hevc"}
+SMART_CUT_CODECS = {'h264', 'hevc'}
 
 
 def snap_points(keyframes: list[float], start_s: float, end_s: float) -> tuple[float, float]:
@@ -45,11 +45,16 @@ async def keyframe_cut(
     """
     dst.parent.mkdir(parents=True, exist_ok=True)
     args = [
-        "-i", str(src),
-        "-ss", f"{start_s:.3f}",
-        "-to", f"{end_s:.3f}",
-        "-c", "copy",
-        "-avoid_negative_ts", "make_zero",
+        '-i',
+        str(src),
+        '-ss',
+        f'{start_s:.3f}',
+        '-to',
+        f'{end_s:.3f}',
+        '-c',
+        'copy',
+        '-avoid_negative_ts',
+        'make_zero',
         str(dst),
     ]
     await run_ffmpeg(args, on_progress, end_s - start_s)
@@ -58,23 +63,23 @@ async def keyframe_cut(
 
 async def _video_codec(src: Path) -> tuple[str, dict]:
     info = await ffprobe_json(str(src))
-    for stream in info.get("streams", []):
-        if stream.get("codec_type") == "video":
-            return stream.get("codec_name", ""), stream
-    return "", {}
+    for stream in info.get('streams', []):
+        if stream.get('codec_type') == 'video':
+            return stream.get('codec_name', ''), stream
+    return '', {}
 
 
 def _encoder_args(codec: str, vstream: dict) -> list[str]:
     """Encoder-Parameter für Randstücke, dem Original angenähert. Audio wird
     an den Rändern mit-encodiert (AAC), da Audio-Copy beim Seeken in
     Matroska zu Versatz führt."""
-    encoder = "libx264" if codec == "h264" else "libx265"
-    args = ["-c:v", encoder, "-crf", "18", "-preset", "veryfast"]
-    if vstream.get("pix_fmt"):
-        args += ["-pix_fmt", vstream["pix_fmt"]]
-    if codec == "h264" and vstream.get("profile"):
-        args += ["-profile:v", str(vstream["profile"]).lower().replace(" ", "")]
-    args += ["-c:a", "aac", "-b:a", "192k"]
+    encoder = 'libx264' if codec == 'h264' else 'libx265'
+    args = ['-c:v', encoder, '-crf', '18', '-preset', 'veryfast']
+    if vstream.get('pix_fmt'):
+        args += ['-pix_fmt', vstream['pix_fmt']]
+    if codec == 'h264' and vstream.get('profile'):
+        args += ['-profile:v', str(vstream['profile']).lower().replace(' ', '')]
+    args += ['-c:a', 'aac', '-b:a', '192k']
     return args
 
 
@@ -95,10 +100,14 @@ async def _encode_piece(
     idx = max(0, idx - 1)
     t0 = keyframes[idx] if keyframes else 0.0
     args = [
-        "-ss", f"{t0:.3f}",
-        "-i", str(src),
-        "-ss", f"{piece_start - t0:.3f}",
-        "-t", f"{piece_end - piece_start:.3f}",
+        '-ss',
+        f'{t0:.3f}',
+        '-i',
+        str(src),
+        '-ss',
+        f'{piece_start - t0:.3f}',
+        '-t',
+        f'{piece_end - piece_start:.3f}',
         *enc_args,
         str(dst),
     ]
@@ -116,7 +125,7 @@ async def smart_cut(
     der Mittelteil (Keyframe zu Keyframe) wird kopiert, dann concat."""
     codec, vstream = await _video_codec(src)
     if codec not in SMART_CUT_CODECS:
-        raise FfmpegError(1, f"Smart-Cut nur für h264/hevc (gefunden: {codec or 'unbekannt'})")
+        raise FfmpegError(1, f'Smart-Cut nur für h264/hevc (gefunden: {codec or "unbekannt"})')
 
     kfs = await keyframe_times(str(src))
     enc_args = _encoder_args(codec, vstream)
@@ -129,35 +138,53 @@ async def smart_cut(
 
     kf1, kf2 = inner[0], inner[-1]
 
-    with tempfile.TemporaryDirectory(prefix="smartcut-", dir=dst.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix='smartcut-', dir=dst.parent) as tmp:
         tmpdir = Path(tmp)
         parts: list[Path] = []
 
         if kf1 - start_s > 0.01:
-            head = tmpdir / "head.mkv"
+            head = tmpdir / 'head.mkv'
             await _encode_piece(src, head, start_s, kf1, kfs, enc_args)
             parts.append(head)
 
-        mid = tmpdir / "mid.mkv"
-        await run_ffmpeg([
-            "-i", str(src),
-            "-ss", f"{kf1:.3f}", "-to", f"{kf2:.3f}",
-            "-c", "copy", "-avoid_negative_ts", "make_zero",
-            str(mid),
-        ])
+        mid = tmpdir / 'mid.mkv'
+        await run_ffmpeg(
+            [
+                '-i',
+                str(src),
+                '-ss',
+                f'{kf1:.3f}',
+                '-to',
+                f'{kf2:.3f}',
+                '-c',
+                'copy',
+                '-avoid_negative_ts',
+                'make_zero',
+                str(mid),
+            ]
+        )
         parts.append(mid)
 
         if end_s - kf2 > 0.01:
-            tail = tmpdir / "tail.mkv"
+            tail = tmpdir / 'tail.mkv'
             await _encode_piece(src, tail, kf2, end_s, kfs, enc_args)
             parts.append(tail)
 
-        concat_list = tmpdir / "concat.txt"
-        concat_list.write_text(
-            "".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8"
+        concat_list = tmpdir / 'concat.txt'
+        concat_list.write_text(''.join(f"file '{p.as_posix()}'\n" for p in parts), encoding='utf-8')
+        await run_ffmpeg(
+            [
+                '-f',
+                'concat',
+                '-safe',
+                '0',
+                '-i',
+                str(concat_list),
+                '-c',
+                'copy',
+                str(dst),
+            ],
+            on_progress,
+            end_s - start_s,
         )
-        await run_ffmpeg([
-            "-f", "concat", "-safe", "0", "-i", str(concat_list),
-            "-c", "copy", str(dst),
-        ], on_progress, end_s - start_s)
     return dst

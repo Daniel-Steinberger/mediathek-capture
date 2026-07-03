@@ -18,7 +18,7 @@ class EpgError(Exception):
 class EpgProvider(ABC):
     """Liefert das Tagesprogramm eines Senders."""
 
-    name: str = ""
+    name: str = ''
 
     @abstractmethod
     async def fetch_day(

@@ -6,13 +6,18 @@ zeigt das Widget einen Hinweis an und die restliche GUI funktioniert normal.
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import locale
 import logging
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from ...storage.paths import data_dir
+
 log = logging.getLogger(__name__)
+
 
 def _preload_local_libmpv() -> None:
     """Fallback ohne Root-Rechte: lokal entpacktes libmpv laden.
@@ -22,30 +27,24 @@ def _preload_local_libmpv() -> None:
     RTLD_GLOBAL vorgeladen; der anschließende dlopen per SONAME in python-mpv
     findet dann die bereits geladene Bibliothek.
     """
-    import ctypes
-    import ctypes.util
-
-    if ctypes.util.find_library("mpv"):
+    if ctypes.util.find_library('mpv'):
         return  # systemweit vorhanden
-    from ...storage.paths import data_dir
 
-    candidates = sorted((data_dir() / "libmpv").glob("libmpv.so.*"))
+    candidates = sorted((data_dir() / 'libmpv').glob('libmpv.so.*'))
     if not candidates:
         return
     ctypes.CDLL(str(candidates[-1]), mode=ctypes.RTLD_GLOBAL)
     original = ctypes.util.find_library
-    ctypes.util.find_library = (
-        lambda name: "libmpv.so.2" if name == "mpv" else original(name)
-    )
+    ctypes.util.find_library = lambda name: 'libmpv.so.2' if name == 'mpv' else original(name)
 
 
 try:
-    locale.setlocale(locale.LC_NUMERIC, "C")  # zwingend vor mpv-Import/-Init
+    locale.setlocale(locale.LC_NUMERIC, 'C')  # zwingend vor mpv-Import/-Init
     _preload_local_libmpv()
     import mpv
 
     MPV_AVAILABLE = True
-    MPV_ERROR = ""
+    MPV_ERROR = ''
 except (ImportError, OSError) as e:  # libmpv.so fehlt
     MPV_AVAILABLE = False
     MPV_ERROR = str(e)
@@ -62,43 +61,43 @@ class MpvWidget(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WA_DontCreateNativeAncestors)
         self.setAttribute(Qt.WA_NativeWindow)
-        self.setStyleSheet("background-color: black;")
+        self.setStyleSheet('background-color: black;')
         self.setMinimumSize(320, 180)
-        self.mpv: "mpv.MPV | None" = None
+        self.mpv: 'mpv.MPV | None' = None
         self._current_source: str | None = None
 
         if not MPV_AVAILABLE:
             layout = QVBoxLayout(self)
             hint = QLabel(
-                "libmpv nicht gefunden, Video-Vorschau deaktiviert.\n"
-                "Installation: sudo apt install libmpv2"
+                'libmpv nicht gefunden, Video-Vorschau deaktiviert.\n'
+                'Installation: sudo apt install libmpv2'
             )
             hint.setAlignment(Qt.AlignCenter)
-            hint.setStyleSheet("color: white;")
+            hint.setStyleSheet('color: white;')
             layout.addWidget(hint)
             return
 
         self.mpv = mpv.MPV(
             wid=str(int(self.winId())),
-            vo="gpu",
-            hwdec="auto-safe",
-            keep_open="yes",
+            vo='gpu',
+            hwdec='auto-safe',
+            keep_open='yes',
             osc=False,
-            hr_seek="yes",
-            force_seekable="yes",
+            hr_seek='yes',
+            force_seekable='yes',
         )
 
-        @self.mpv.property_observer("time-pos")
+        @self.mpv.property_observer('time-pos')
         def _time_observer(_name, value):  # läuft im mpv-Thread!
             if value is not None:
                 self.position_changed.emit(float(value))
 
-        @self.mpv.property_observer("duration")
+        @self.mpv.property_observer('duration')
         def _duration_observer(_name, value):
             if value is not None:
                 self.duration_changed.emit(float(value))
 
-        @self.mpv.property_observer("pause")
+        @self.mpv.property_observer('pause')
         def _pause_observer(_name, value):
             self.playing_changed.emit(not bool(value))
 
@@ -127,20 +126,20 @@ class MpvWidget(QWidget):
     def seek(self, seconds: float) -> None:
         if self.mpv and self._current_source:
             try:
-                self.mpv.seek(seconds, reference="absolute", precision="exact")
+                self.mpv.seek(seconds, reference='absolute', precision='exact')
             except SystemError:
                 pass  # noch nicht abspielbereit
 
     def seek_relative(self, delta_s: float) -> None:
         if self.mpv and self._current_source:
             try:
-                self.mpv.seek(delta_s, reference="relative", precision="exact")
+                self.mpv.seek(delta_s, reference='relative', precision='exact')
             except SystemError:
                 pass
 
     def frame_step(self, backwards: bool = False) -> None:
         if self.mpv and self._current_source:
-            self.mpv.command("frame-back-step" if backwards else "frame-step")
+            self.mpv.command('frame-back-step' if backwards else 'frame-step')
 
     @property
     def position_s(self) -> float:

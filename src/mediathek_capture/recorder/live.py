@@ -14,6 +14,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Callable
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -60,7 +61,7 @@ class LiveRecorder:
             delay = max(0.0, (stop_at - datetime.now().astimezone()).total_seconds())
             deadline_task = asyncio.create_task(self._stop_after(delay))
 
-        self.session.status = "recording"
+        self.session.status = 'recording'
         self.store.save(self.session)
         try:
             await asyncio.gather(
@@ -80,7 +81,7 @@ class LiveRecorder:
     async def _stop_after(self, delay: float) -> None:
         try:
             await asyncio.sleep(delay)
-            log.info("Aufnahmedauer erreicht, stoppe")
+            log.info('Aufnahmedauer erreicht, stoppe')
             self.stop_event.set()
         except asyncio.CancelledError:
             pass
@@ -89,10 +90,10 @@ class LiveRecorder:
         incomplete = False
         for kind, _ in self.session.tracks:
             segs = self.store.load_segments(self.session.id, kind)
-            if any(s.state == "missing" for s in segs.values()):
+            if any(s.state == 'missing' for s in segs.values()):
                 incomplete = True
             self.store.write_local_playlist(self.session, kind, segs)
-        self.session.status = "partial" if incomplete else "complete"
+        self.session.status = 'partial' if incomplete else 'complete'
         self.store.save(self.session)
 
     # --- pro Spur ---
@@ -107,7 +108,7 @@ class LiveRecorder:
             try:
                 media = await load_media(self.client, self.monitor, track.rendition.playlist_url)
             except httpx.HTTPStatusError as e:
-                log.warning("[%s] Playlist-Fehler %s, warte", kind, e.response.status_code)
+                log.warning('[%s] Playlist-Fehler %s, warte', kind, e.response.status_code)
                 await self._sleep_or_stop(5.0)
                 continue
 
@@ -115,22 +116,22 @@ class LiveRecorder:
             if track.template is None and not template_failed:
                 try:
                     track.template = detect_template(media)
-                    log.info("[%s] Namensschema erkannt: %s", kind, track.template.template)
+                    log.info('[%s] Namensschema erkannt: %s', kind, track.template.template)
                 except SchemaNotRecognized as e:
                     template_failed = True
-                    log.warning("[%s] Kein Namensschema (%s), Backfill/Probing deaktiviert", kind, e)
+                    log.warning(
+                        '[%s] Kein Namensschema (%s), Backfill/Probing deaktiviert', kind, e
+                    )
                 self.store.save(self.session)
             elif track.template is not None and media.segments:
                 # Token-Query aktuell halten (rotierende CDN-Tokens)
-                from urllib.parse import urlsplit
-
                 track.template.query = urlsplit(media.segments[-1].url).query
 
             # Init-Segment (fMP4) sichern
             if media.init_url and not track.init_local_name:
-                name = "init" + segment_ext(media.init_url)
+                name = 'init' + segment_ext(media.init_url)
                 state, _ = await self._downloader.download(media.init_url, seg_dir / name)
-                if state == "done":
+                if state == 'done':
                     track.init_local_name = name
                     self.store.save(self.session)
 
@@ -145,7 +146,7 @@ class LiveRecorder:
             self._report(kind, segs)
 
             if media.endlist:
-                log.info("[%s] Stream beendet (ENDLIST)", kind)
+                log.info('[%s] Stream beendet (ENDLIST)', kind)
                 break
             await self._sleep_or_stop(max(1.0, media.target_duration / 2))
 
@@ -218,8 +219,10 @@ class LiveRecorder:
                 )
             if window_min > known_max + 1:
                 log.info(
-                    "Backfill: lade %d verpasste Segmente (%d..%d)",
-                    window_min - known_max - 1, known_max + 1, window_min - 1,
+                    'Backfill: lade %d verpasste Segmente (%d..%d)',
+                    window_min - known_max - 1,
+                    known_max + 1,
+                    window_min - 1,
                 )
         return new
 
@@ -227,23 +230,23 @@ class LiveRecorder:
         self, kind: str, track: TrackState, seg_dir, ref: SegmentRef
     ) -> None:
         state, size = await self._downloader.download(ref.url, seg_dir / ref.local_name)
-        if state == "forbidden" and track.template is not None:
+        if state == 'forbidden' and track.template is not None:
             # Token vermutlich rotiert: URL mit aktueller Query neu bauen
             ref.url = track.template.url_for(ref.n)
             state, size = await self._downloader.download(ref.url, seg_dir / ref.local_name)
-        if state == "done":
-            ref.state = "done"
+        if state == 'done':
+            ref.state = 'done'
             ref.size = size
         else:
-            ref.state = "missing"
-            log.warning("[%s] Segment n=%d nicht ladbar (%s)", kind, ref.n, state)
+            ref.state = 'missing'
+            log.warning('[%s] Segment n=%d nicht ladbar (%s)', kind, ref.n, state)
 
     def _persist(self, kind: str, segs: dict[int, SegmentRef]) -> None:
         self.store.save_segments(self.session.id, kind, segs)
         self.store.write_local_playlist(self.session, kind, segs)
 
     def _report(self, kind: str, segs: dict[int, SegmentRef]) -> None:
-        done = sum(1 for s in segs.values() if s.state == "done")
+        done = sum(1 for s in segs.values() if s.state == 'done')
         self._on_progress(kind, done, len(segs))
 
     async def _sleep_or_stop(self, seconds: float) -> None:

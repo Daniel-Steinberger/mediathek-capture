@@ -13,7 +13,7 @@ from ..net import ConnectivityMonitor
 
 log = logging.getLogger(__name__)
 
-API = "https://mediathekviewweb.de/api/query"
+API = 'https://mediathekviewweb.de/api/query'
 
 
 class VodResult(BaseModel):
@@ -40,45 +40,45 @@ async def search_vod(
     everywhere: bool = True,
 ) -> list[VodResult]:
     payload = {
-        "queries": [
+        'queries': [
             {
-                "fields": ["title", "topic"],
-                "query": query,
+                'fields': ['title', 'topic'],
+                'query': query,
             }
         ],
-        "sortBy": "timestamp",
-        "sortOrder": "desc",
-        "future": False,
-        "offset": 0,
-        "size": size,
+        'sortBy': 'timestamp',
+        'sortOrder': 'desc',
+        'future': False,
+        'offset': 0,
+        'size': size,
     }
     # Die API erwartet den JSON-Body mit Content-Type text/plain
     resp = await monitor.guarded(
         lambda: client.post(
             API,
             content=json.dumps(payload),
-            headers={"Content-Type": "text/plain"},
+            headers={'Content-Type': 'text/plain'},
         )
     )
     resp.raise_for_status()
     data = resp.json()
-    if data.get("err"):
-        raise RuntimeError(f"MediathekViewWeb: {data['err']}")
+    if data.get('err'):
+        raise RuntimeError(f'MediathekViewWeb: {data["err"]}')
 
     results: list[VodResult] = []
-    for item in data.get("result", {}).get("results", []):
-        ts = item.get("timestamp")
+    for item in data.get('result', {}).get('results', []):
+        ts = item.get('timestamp')
         results.append(
             VodResult(
-                channel=item.get("channel", ""),
-                topic=item.get("topic", ""),
-                title=item.get("title", ""),
+                channel=item.get('channel', ''),
+                topic=item.get('topic', ''),
+                title=item.get('title', ''),
                 timestamp=datetime.fromtimestamp(ts).astimezone() if ts else None,
-                duration_s=item.get("duration"),
-                description=item.get("description"),
-                url_video=item.get("url_video") or None,
-                url_video_hd=item.get("url_video_hd") or None,
-                url_video_low=item.get("url_video_low") or None,
+                duration_s=item.get('duration'),
+                description=item.get('description'),
+                url_video=item.get('url_video') or None,
+                url_video_hd=item.get('url_video_hd') or None,
+                url_video_low=item.get('url_video_low') or None,
             )
         )
     return results

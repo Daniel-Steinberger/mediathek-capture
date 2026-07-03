@@ -6,6 +6,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Changed
+- Codebasis auf ruff umgestellt: Single-Quote-Stil, sortierte Imports
+  (alle top-of-file bis auf dokumentierte Ausnahmen), line-length 100
+- Formatierung wird automatisch erzwungen: Git-Pre-Commit-Hook
+  (`.githooks/pre-commit`, Aktivierung: `git config core.hooksPath .githooks`)
+
 ## [0.1.0] - 2026-07-03
 
 Erste funktionsfähige Version.

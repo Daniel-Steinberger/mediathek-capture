@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class Rendition(BaseModel):
     """Eine wählbare Video-/Audio-Variante aus einer Master-Playlist."""
 
-    kind: Literal["video", "audio", "muxed"]
+    kind: Literal['video', 'audio', 'muxed']
     group_id: str | None = None
     name: str | None = None
     language: str | None = None
@@ -22,12 +22,12 @@ class Rendition(BaseModel):
 
     @property
     def label(self) -> str:
-        if self.kind in ("video", "muxed"):
-            res = self.resolution or "?"
-            mbit = f"{self.bandwidth / 1_000_000:.1f} Mbit/s" if self.bandwidth else "?"
-            return f"{res} ({mbit})"
-        lang = self.language or self.name or self.group_id or "?"
-        return f"Audio {lang}"
+        if self.kind in ('video', 'muxed'):
+            res = self.resolution or '?'
+            mbit = f'{self.bandwidth / 1_000_000:.1f} Mbit/s' if self.bandwidth else '?'
+            return f'{res} ({mbit})'
+        lang = self.language or self.name or self.group_id or '?'
+        return f'Audio {lang}'
 
 
 class UrlField(BaseModel):
@@ -39,17 +39,17 @@ class UrlField(BaseModel):
     div:    v = ((n + offset) // modulus) + base  (Blockordner)
     """
 
-    kind: Literal["affine", "ring", "div"]
+    kind: Literal['affine', 'ring', 'div']
     width: int
     offset: int = 0
     modulus: int | None = None
     base: int = 0
 
     def value_for(self, n: int) -> int:
-        if self.kind == "affine":
+        if self.kind == 'affine':
             return n + self.base
         assert self.modulus
-        if self.kind == "ring":
+        if self.kind == 'ring':
             return ((n + self.offset) % self.modulus) + self.base
         return ((n + self.offset) // self.modulus) + self.base
 
@@ -66,7 +66,7 @@ class SegmentTemplate(BaseModel):
 
     template: str  # URL ohne Query, mit Platzhaltern {0}, {1}, ...
     fields: list[UrlField]
-    query: str = ""  # Query-String (Token!) der Playlist-Segmente
+    query: str = ''  # Query-String (Token!) der Playlist-Segmente
     seg_duration: float  # Median der EXTINF-Dauern
     ref_n: int  # Zeitanker: Segmentnummer ...
     ref_time: datetime | None = None  # ... und zugehörige EXT-X-PROGRAM-DATE-TIME
@@ -75,9 +75,9 @@ class SegmentTemplate(BaseModel):
     def url_for(self, n: int) -> str:
         url = self.template
         for i, f in enumerate(self.fields):
-            url = url.replace("{%d}" % i, f"{f.value_for(n):0{f.width}d}")
+            url = url.replace('{%d}' % i, f'{f.value_for(n):0{f.width}d}')
         if self.query:
-            url += "?" + self.query
+            url += '?' + self.query
         return url
 
     def time_for(self, n: int) -> datetime | None:
@@ -101,7 +101,7 @@ class SegmentRef(BaseModel):
     wall_time: datetime | None = None
     size: int | None = None
     discontinuity: bool = False
-    state: Literal["pending", "done", "missing"] = "pending"
+    state: Literal['pending', 'done', 'missing'] = 'pending'
 
 
 class TrackState(BaseModel):
@@ -126,15 +126,15 @@ class RecordingSession(BaseModel):
     target_start: datetime | None = None
     target_end: datetime | None = None
     epg_ref: dict | None = None
-    status: Literal["recording", "stopped", "complete", "partial"] = "recording"
+    status: Literal['recording', 'stopped', 'complete', 'partial'] = 'recording'
 
     @property
     def tracks(self) -> list[tuple[str, TrackState]]:
         out: list[tuple[str, TrackState]] = []
         if self.video:
-            out.append(("video", self.video))
+            out.append(('video', self.video))
         if self.audio:
-            out.append(("audio", self.audio))
+            out.append(('audio', self.audio))
         return out
 
 
@@ -164,9 +164,9 @@ class TimerJob(BaseModel):
     end: datetime
     pre_pad_s: int = 120
     post_pad_s: int = 600
-    quality: str = "best"  # "best" | "<höhe>p" z.B. "720p"
+    quality: str = 'best'  # "best" | "<höhe>p" z.B. "720p"
     audio_language: str | None = None
-    state: Literal["scheduled", "running", "done", "failed", "missed"] = "scheduled"
+    state: Literal['scheduled', 'running', 'done', 'failed', 'missed'] = 'scheduled'
     session_id: str | None = None
     epg_ref: dict | None = None
 
@@ -177,6 +177,6 @@ class Channel(BaseModel):
     id: str
     name: str
     master_url: str
-    group: str = ""
+    group: str = ''
     epg_provider: str | None = None  # "ard" | "zdf" | "orf" | "srf"
     epg_channel_id: str | None = None

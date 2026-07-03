@@ -11,7 +11,7 @@ from .models import Channel
 
 @lru_cache(maxsize=1)
 def all_channels() -> list[Channel]:
-    raw = resources.files("mediathek_capture.data").joinpath("channels.json").read_text("utf-8")
+    raw = resources.files('mediathek_capture.data').joinpath('channels.json').read_text('utf-8')
     return [Channel(**entry) for entry in json.loads(raw)]
 
 
@@ -25,6 +25,6 @@ def get_channel(id_or_name: str) -> Channel:
     if len(matches) == 1:
         return matches[0]
     if not matches:
-        raise KeyError(f"Unbekannter Sender: {id_or_name!r}")
-    names = ", ".join(ch.id for ch in matches)
-    raise KeyError(f"Mehrdeutiger Sender {id_or_name!r}: {names}")
+        raise KeyError(f'Unbekannter Sender: {id_or_name!r}')
+    names = ', '.join(ch.id for ch in matches)
+    raise KeyError(f'Mehrdeutiger Sender {id_or_name!r}: {names}')

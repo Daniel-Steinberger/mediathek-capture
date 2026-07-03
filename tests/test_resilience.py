@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
-import pytest
 
 from mediathek_capture.config import AppConfig
 from mediathek_capture.hls.playlist import MediaPlaylistInfo, SegmentInfo
@@ -21,7 +20,7 @@ T0 = datetime(2026, 7, 3, 12, 0, 0, tzinfo=timezone.utc)
 def make_media(first_n: int, count: int) -> MediaPlaylistInfo:
     segments = [
         SegmentInfo(
-            url=f"https://cdn.example/live/seg_{first_n + i:08d}.ts",
+            url=f'https://cdn.example/live/seg_{first_n + i:08d}.ts',
             duration=4.0,
             program_date_time=T0 + timedelta(seconds=4 * (first_n + i)),
             discontinuity=False,
@@ -29,7 +28,7 @@ def make_media(first_n: int, count: int) -> MediaPlaylistInfo:
         for i in range(count)
     ]
     return MediaPlaylistInfo(
-        url="https://cdn.example/live/media.m3u8",
+        url='https://cdn.example/live/media.m3u8',
         target_duration=4.0,
         endlist=False,
         init_url=None,
@@ -47,7 +46,7 @@ class TestConnectivityMonitor:
             probe_calls += 1
             # erste zwei Probes scheitern, dann ist das Netz wieder da
             if probe_calls <= 2:
-                raise httpx.ConnectError("down", request=request)
+                raise httpx.ConnectError('down', request=request)
             return httpx.Response(204)
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -73,14 +72,14 @@ class TestConnectivityMonitor:
             nonlocal attempts
             attempts += 1
             if attempts < 3:
-                raise httpx.ConnectTimeout("down", request=request)
-            return httpx.Response(200, text="ok")
+                raise httpx.ConnectTimeout('down', request=request)
+            return httpx.Response(200, text='ok')
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         monitor = ConnectivityMonitor(client)
         monitor.FAIL_THRESHOLD = 99  # Offline-Modus hier nicht triggern
 
-        resp = await monitor.guarded(lambda: client.get("https://cdn.example/x"))
+        resp = await monitor.guarded(lambda: client.get('https://cdn.example/x'))
         assert resp.status_code == 200
         assert attempts == 3
         await client.aclose()
@@ -90,14 +89,12 @@ class TestBackfill:
     def test_gap_after_outage_is_backfilled_via_template(self, tmp_path: Path):
         """Rutschen Segmente während eines Ausfalls aus dem Playlist-Fenster,
         werden sie über das Namensschema direkt nachgeladen."""
-        channel = Channel(id="test", name="Test", master_url="https://cdn.example/m.m3u8")
+        channel = Channel(id='test', name='Test', master_url='https://cdn.example/m.m3u8')
         store = SessionStore(tmp_path)
-        video = Rendition(kind="video", playlist_url="https://cdn.example/live/media.m3u8")
-        session = store.create(channel, "t", channel.master_url, video, None)
+        video = Rendition(kind='video', playlist_url='https://cdn.example/live/media.m3u8')
+        session = store.create(channel, 't', channel.master_url, video, None)
 
-        recorder = LiveRecorder(
-            session, store, client=None, monitor=None, cfg=AppConfig()
-        )
+        recorder = LiveRecorder(session, store, client=None, monitor=None, cfg=AppConfig())
 
         # Erster Abruf: Fenster 100..109, Aufnahme beginnt am Live-Rand
         media1 = make_media(100, 10)
@@ -118,5 +115,5 @@ class TestBackfill:
         assert ns == list(range(expected_first, 140))
         # Backfill-URLs kommen aus dem Template
         gap_ref = next(r for r in new if r.n == 120)
-        assert gap_ref.url == "https://cdn.example/live/seg_00000120.ts"
+        assert gap_ref.url == 'https://cdn.example/live/seg_00000120.ts'
         assert gap_ref.wall_time is not None

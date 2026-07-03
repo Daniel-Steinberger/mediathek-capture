@@ -36,24 +36,24 @@ class SegmentDownloader:
         der Aufruf schlägt dadurch nicht fehl, er dauert nur länger.
         """
         if dest.exists() and dest.stat().st_size > 0:
-            return ("done", dest.stat().st_size)
+            return ('done', dest.stat().st_size)
 
         async with self._sem:
-            last_state = "error"
+            last_state = 'error'
             for attempt, delay in enumerate((0.0,) + RETRY_DELAYS):
                 if delay:
                     await asyncio.sleep(delay)
                 resp = await self._monitor.guarded(lambda: self._client.get(url))
                 if resp.status_code == 200 and resp.content:
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = dest.with_suffix(dest.suffix + ".tmp")
+                    tmp = dest.with_suffix(dest.suffix + '.tmp')
                     tmp.write_bytes(resp.content)
                     tmp.replace(dest)
-                    return ("done", len(resp.content))
+                    return ('done', len(resp.content))
                 if resp.status_code in (404, 410):
-                    return ("missing", 0)
+                    return ('missing', 0)
                 if resp.status_code == 403:
-                    return ("forbidden", 0)
-                log.debug("Segment %s: HTTP %s (Versuch %d)", url, resp.status_code, attempt + 1)
-                last_state = "error"
+                    return ('forbidden', 0)
+                log.debug('Segment %s: HTTP %s (Versuch %d)', url, resp.status_code, attempt + 1)
+                last_state = 'error'
             return (last_state, 0)

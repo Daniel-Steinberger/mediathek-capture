@@ -44,7 +44,7 @@ async def _download_range(
     todo = []
     for n in ns:
         existing = segs.get(n)
-        if existing is not None and existing.state == "done":
+        if existing is not None and existing.state == 'done':
             continue
         url = track.template.url_for(n)
         segs[n] = SegmentRef(
@@ -61,11 +61,11 @@ async def _download_range(
     async def one(ref: SegmentRef) -> None:
         nonlocal added, missing
         state, size = await downloader.download(ref.url, seg_dir / ref.local_name)
-        if state == "done":
-            ref.state, ref.size = "done", size
+        if state == 'done':
+            ref.state, ref.size = 'done', size
             added += 1
         else:
-            ref.state = "missing"
+            ref.state = 'missing'
             missing += 1
         if on_progress:
             on_progress(kind, added + missing, len(todo))
@@ -79,9 +79,7 @@ async def _download_range(
 def _require_template(session: RecordingSession) -> None:
     for kind, track in session.tracks:
         if track.template is None:
-            raise ExtendError(
-                f"Spur {kind}: kein Namensschema erkannt, Erweitern nicht möglich"
-            )
+            raise ExtendError(f'Spur {kind}: kein Namensschema erkannt, Erweitern nicht möglich')
 
 
 async def extend_back(
@@ -109,13 +107,13 @@ async def extend_back(
         assert tpl is not None
         segs = store.load_segments(session.id, kind)
         if not segs:
-            raise ExtendError(f"Spur {kind}: noch keine Segmente aufgezeichnet")
+            raise ExtendError(f'Spur {kind}: noch keine Segmente aufgezeichnet')
         current_min = min(segs)
 
         if to_time is not None:
             target_n = tpl.n_for(to_time)
             if target_n is None:
-                raise ExtendError(f"Spur {kind}: kein Zeitanker, Zeitangabe nicht möglich")
+                raise ExtendError(f'Spur {kind}: kein Zeitanker, Zeitangabe nicht möglich')
         else:
             assert seconds is not None
             target_n = current_min - int(seconds / tpl.seg_duration)
@@ -125,7 +123,9 @@ async def extend_back(
             continue
 
         prober = Prober(
-            tpl, client, monitor,
+            tpl,
+            client,
+            monitor,
             concurrency=cfg.probe_concurrency,
             window_k=cfg.probe_window_k,
         )
@@ -135,17 +135,24 @@ async def extend_back(
         )
         start_n = max(target_n, probe.oldest_n)
         if start_n >= current_min:
-            log.info("[%s] CDN reicht nicht weiter zurück (ältestes n=%d)", kind, probe.oldest_n)
+            log.info('[%s] CDN reicht nicht weiter zurück (ältestes n=%d)', kind, probe.oldest_n)
             results[kind] = (0, 0)
             continue
         if start_n > target_n:
             log.warning(
-                "[%s] Gewünschter Start nicht mehr verfügbar; frühestes Segment: n=%d (%s)",
-                kind, start_n, tpl.time_for(start_n),
+                '[%s] Gewünschter Start nicht mehr verfügbar; frühestes Segment: n=%d (%s)',
+                kind,
+                start_n,
+                tpl.time_for(start_n),
             )
         results[kind] = await _download_range(
-            session, store, downloader, kind, track,
-            list(range(start_n, current_min)), on_progress,
+            session,
+            store,
+            downloader,
+            kind,
+            track,
+            list(range(start_n, current_min)),
+            on_progress,
         )
 
     store.save(session)
@@ -171,7 +178,7 @@ async def extend_forward(
         assert tpl is not None
         segs = store.load_segments(session.id, kind)
         if not segs:
-            raise ExtendError(f"Spur {kind}: noch keine Segmente aufgezeichnet")
+            raise ExtendError(f'Spur {kind}: noch keine Segmente aufgezeichnet')
         current_max = max(segs)
         count = int(seconds / tpl.seg_duration)
         # Nicht in die Zukunft laden: Segmente müssen bereits gesendet sein
@@ -183,8 +190,13 @@ async def extend_forward(
             results[kind] = (0, 0)
             continue
         results[kind] = await _download_range(
-            session, store, downloader, kind, track,
-            list(range(current_max + 1, end_n + 1)), on_progress,
+            session,
+            store,
+            downloader,
+            kind,
+            track,
+            list(range(current_max + 1, end_n + 1)),
+            on_progress,
         )
 
     store.save(session)

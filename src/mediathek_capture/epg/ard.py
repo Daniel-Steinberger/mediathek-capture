@@ -17,11 +17,11 @@ from .base import EpgProvider, fetch_json, register
 
 log = logging.getLogger(__name__)
 
-API = "https://programm-api.ard.de/program/api/program"
+API = 'https://programm-api.ard.de/program/api/program'
 
 
 class ArdEpgProvider(EpgProvider):
-    name = "ard"
+    name = 'ard'
 
     async def fetch_day(
         self,
@@ -30,35 +30,31 @@ class ArdEpgProvider(EpgProvider):
         channel: Channel,
         day: date,
     ) -> list[EpgEntry]:
-        url = f"{API}?day={day.isoformat()}&channelIds={channel.epg_channel_id}"
+        url = f'{API}?day={day.isoformat()}&channelIds={channel.epg_channel_id}'
         data = await fetch_json(client, monitor, url)
         entries: list[EpgEntry] = []
-        for ch in data.get("channels", []):
-            slots = ch.get("timeSlots", [])
+        for ch in data.get('channels', []):
+            slots = ch.get('timeSlots', [])
             # timeSlots ist eine Liste von Tagesabschnitten mit je einer Liste
-            flat = (
-                item
-                for part in slots
-                for item in (part if isinstance(part, list) else [part])
-            )
+            flat = (item for part in slots for item in (part if isinstance(part, list) else [part]))
             for item in flat:
-                start_s = item.get("beginNet") or item.get("broadcastBegin")
-                if not start_s or not item.get("title"):
+                start_s = item.get('beginNet') or item.get('broadcastBegin')
+                if not start_s or not item.get('title'):
                     continue
                 start = datetime.fromisoformat(start_s)
-                end_s = item.get("broadcastEnd")
+                end_s = item.get('broadcastEnd')
                 if end_s:
                     end = datetime.fromisoformat(end_s)
                 else:
-                    end = start + timedelta(seconds=item.get("duration") or 0)
+                    end = start + timedelta(seconds=item.get('duration') or 0)
                 entries.append(
                     EpgEntry(
                         provider=self.name,
                         channel_id=channel.id,
                         start=start,
                         end=end,
-                        title=item["title"],
-                        subtitle=item.get("subline"),
+                        title=item['title'],
+                        subtitle=item.get('subline'),
                     )
                 )
         return entries

@@ -29,14 +29,14 @@ class EpgView(QWidget):
         self.services = services
         self.channel: Channel | None = None
 
-        self.title_label = QLabel("Kein Sender gewählt")
+        self.title_label = QLabel('Kein Sender gewählt')
         self.day_box = QComboBox()
         for i in range(8):
             d = date.today() + timedelta(days=i)
-            label = {0: "Heute", 1: "Morgen"}.get(i, f"{d:%a %d.%m.}")
+            label = {0: 'Heute', 1: 'Morgen'}.get(i, f'{d:%a %d.%m.}')
             self.day_box.addItem(label, d)
         self.day_box.currentIndexChanged.connect(lambda _: self.reload())
-        refresh_btn = QPushButton("Aktualisieren")
+        refresh_btn = QPushButton('Aktualisieren')
         refresh_btn.clicked.connect(lambda: self.reload(force=True))
 
         top = QHBoxLayout()
@@ -45,19 +45,19 @@ class EpgView(QWidget):
         top.addWidget(refresh_btn)
 
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Beginn", "Ende", "Titel", "Untertitel"])
+        self.table.setHorizontalHeaderLabels(['Beginn', 'Ende', 'Titel', 'Untertitel'])
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
 
-        self.record_btn = QPushButton("⏺ Aufnehmen / Timer anlegen")
+        self.record_btn = QPushButton('⏺ Aufnehmen / Timer anlegen')
         self.record_btn.setToolTip(
-            "Läuft die Sendung bereits, wird sofort aufgenommen und der Anfang "
-            "per Rückwärts-Probing nachgeladen; sonst wird ein Timer angelegt."
+            'Läuft die Sendung bereits, wird sofort aufgenommen und der Anfang '
+            'per Rückwärts-Probing nachgeladen; sonst wird ein Timer angelegt.'
         )
         self.record_btn.clicked.connect(self._record_selected)
-        self.status = QLabel("")
+        self.status = QLabel('')
 
         bottom = QHBoxLayout()
         bottom.addWidget(self.record_btn)
@@ -70,7 +70,7 @@ class EpgView(QWidget):
 
     def set_channel(self, channel: Channel) -> None:
         self.channel = channel
-        self.title_label.setText(f"<b>{channel.name}</b>")
+        self.title_label.setText(f'<b>{channel.name}</b>')
         self.reload()
 
     def reload(self, force: bool = False) -> None:
@@ -78,10 +78,10 @@ class EpgView(QWidget):
             return
         if not self.channel.epg_provider:
             self.table.setRowCount(0)
-            self.status.setText("Für diesen Sender ist keine EPG-Quelle hinterlegt.")
+            self.status.setText('Für diesen Sender ist keine EPG-Quelle hinterlegt.')
             return
         day = self.day_box.currentData()
-        self.status.setText("Lade EPG ...")
+        self.status.setText('Lade EPG ...')
         run_bg(self._load(self.channel, day, force), self.status.setText)
 
     async def _load(self, channel: Channel, day: date, force: bool) -> None:
@@ -91,17 +91,17 @@ class EpgView(QWidget):
         if channel is not self.channel or day != self.day_box.currentData():
             return  # inzwischen umgeschaltet
         self._fill(entries)
-        self.status.setText(f"{len(entries)} Sendungen")
+        self.status.setText(f'{len(entries)} Sendungen')
 
     def _fill(self, entries: list[EpgEntry]) -> None:
         now = datetime.now().astimezone()
         self.table.setRowCount(len(entries))
         for row, e in enumerate(entries):
             items = [
-                QTableWidgetItem(f"{e.start.astimezone():%H:%M}"),
-                QTableWidgetItem(f"{e.end.astimezone():%H:%M}"),
+                QTableWidgetItem(f'{e.start.astimezone():%H:%M}'),
+                QTableWidgetItem(f'{e.end.astimezone():%H:%M}'),
                 QTableWidgetItem(e.title),
-                QTableWidgetItem(e.subtitle or ""),
+                QTableWidgetItem(e.subtitle or ''),
             ]
             for col, item in enumerate(items):
                 item.setData(Qt.UserRole, e)
@@ -117,7 +117,7 @@ class EpgView(QWidget):
             return
         entry: EpgEntry = self.table.item(row, 0).data(Qt.UserRole)
         if not self.channel.master_url:
-            self.status.setText("Dieser Sender hat keinen aufnehmbaren Livestream.")
+            self.status.setText('Dieser Sender hat keinen aufnehmbaren Livestream.')
             return
         # Einheitlicher Weg: Timer anlegen, der eingebaute Daemon startet
         # sofort, wenn die Sendung bereits läuft (inkl. Rückwärts-Erweitern).
@@ -126,13 +126,11 @@ class EpgView(QWidget):
             entry.title,
             entry.start,
             entry.end,
-            epg_ref={"title": entry.title, "provider": entry.provider},
+            epg_ref={'title': entry.title, 'provider': entry.provider},
         )
         now = datetime.now().astimezone()
         if entry.start <= now:
-            self.status.setText(f"Aufnahme läuft an (Timer {job.id}), Anfang wird nachgeladen.")
+            self.status.setText(f'Aufnahme läuft an (Timer {job.id}), Anfang wird nachgeladen.')
         else:
-            self.status.setText(
-                f"Timer {job.id} angelegt: {entry.start.astimezone():%a %H:%M}"
-            )
+            self.status.setText(f'Timer {job.id} angelegt: {entry.start.astimezone():%a %H:%M}')
         self.timer_created.emit()

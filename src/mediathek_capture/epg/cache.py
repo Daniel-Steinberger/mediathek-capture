@@ -50,15 +50,15 @@ class EpgCache:
 
     def _is_fresh(self, channel_id: str, day: date) -> bool:
         row = self._db.execute(
-            "SELECT fetched_at FROM epg_fetches WHERE channel_id=? AND day=?",
+            'SELECT fetched_at FROM epg_fetches WHERE channel_id=? AND day=?',
             (channel_id, day.isoformat()),
         ).fetchone()
         return row is not None and (time.time() - row[0]) < self.ttl_s
 
     def _load(self, channel_id: str, day: date) -> list[EpgEntry]:
         rows = self._db.execute(
-            "SELECT provider, start, end, title, subtitle, description "
-            "FROM epg_entries WHERE channel_id=? AND day=? ORDER BY start",
+            'SELECT provider, start, end, title, subtitle, description '
+            'FROM epg_entries WHERE channel_id=? AND day=? ORDER BY start',
             (channel_id, day.isoformat()),
         ).fetchall()
         return [
@@ -77,11 +77,11 @@ class EpgCache:
     def _store(self, channel_id: str, day: date, entries: list[EpgEntry]) -> None:
         with self._db:
             self._db.execute(
-                "DELETE FROM epg_entries WHERE channel_id=? AND day=?",
+                'DELETE FROM epg_entries WHERE channel_id=? AND day=?',
                 (channel_id, day.isoformat()),
             )
             self._db.executemany(
-                "INSERT INTO epg_entries VALUES (?,?,?,?,?,?,?,?)",
+                'INSERT INTO epg_entries VALUES (?,?,?,?,?,?,?,?)',
                 [
                     (
                         channel_id,
@@ -97,7 +97,7 @@ class EpgCache:
                 ],
             )
             self._db.execute(
-                "INSERT OR REPLACE INTO epg_fetches VALUES (?,?,?)",
+                'INSERT OR REPLACE INTO epg_fetches VALUES (?,?,?)',
                 (channel_id, day.isoformat(), time.time()),
             )
 
@@ -118,7 +118,7 @@ class EpgCache:
         try:
             entries = await provider.fetch_day(client, monitor, channel, day)
         except Exception as e:
-            log.warning("EPG %s/%s: %s, verwende ggf. alte Daten", channel.id, day, e)
+            log.warning('EPG %s/%s: %s, verwende ggf. alte Daten', channel.id, day, e)
             return self._load(channel.id, day)
         self._store(channel.id, day, entries)
         return entries

@@ -20,7 +20,7 @@ def make_media(urls: list[str], media_sequence: int, with_pdt: bool = True) -> M
         for i, u in enumerate(urls)
     ]
     return MediaPlaylistInfo(
-        url="https://example.org/master-1080p.m3u8",
+        url='https://example.org/master-1080p.m3u8',
         target_duration=4.0,
         endlist=False,
         init_url=None,
@@ -34,8 +34,8 @@ def swr_url(seq: int) -> str:
     ring = ((seq - 1) % 2000) + 1
     block = (seq - 1) // 2000
     return (
-        "https://swr.example/hls/20260624T140946/master-1080p-5000/"
-        f"{block:05d}/master-1080p-5000_{ring:05d}.ts"
+        'https://swr.example/hls/20260624T140946/master-1080p-5000/'
+        f'{block:05d}/master-1080p-5000_{ring:05d}.ts'
     )
 
 
@@ -62,53 +62,51 @@ class TestSwrRingSchema:
 
 class TestAffineSchema:
     def test_simple_counter(self):
-        urls = [f"https://cdn.example/live/seg_{n}.ts" for n in range(5000, 5030)]
+        urls = [f'https://cdn.example/live/seg_{n}.ts' for n in range(5000, 5030)]
         media = make_media(urls, media_sequence=5000)
         tpl = detect_template(media)
-        assert tpl.url_for(4711) == "https://cdn.example/live/seg_4711.ts"
+        assert tpl.url_for(4711) == 'https://cdn.example/live/seg_4711.ts'
 
     def test_counter_with_offset_and_padding(self):
-        urls = [f"https://cdn.example/live/chunk_{n + 77:08d}.aac" for n in range(900, 940)]
+        urls = [f'https://cdn.example/live/chunk_{n + 77:08d}.aac' for n in range(900, 940)]
         media = make_media(urls, media_sequence=900)
         tpl = detect_template(media)
-        assert tpl.url_for(100) == "https://cdn.example/live/chunk_00000177.aac"
+        assert tpl.url_for(100) == 'https://cdn.example/live/chunk_00000177.aac'
 
     def test_constant_timestamp_folder_stays_literal(self):
-        urls = [
-            f"https://cdn.example/20260703T090000/media_{n:06d}.ts" for n in range(100, 140)
-        ]
+        urls = [f'https://cdn.example/20260703T090000/media_{n:06d}.ts' for n in range(100, 140)]
         media = make_media(urls, media_sequence=100)
         tpl = detect_template(media)
-        assert "20260703T090000" in tpl.template
-        assert tpl.url_for(99) == "https://cdn.example/20260703T090000/media_000099.ts"
+        assert '20260703T090000' in tpl.template
+        assert tpl.url_for(99) == 'https://cdn.example/20260703T090000/media_000099.ts'
 
 
 class TestQueryHandling:
     def test_stable_query_is_kept(self):
-        urls = [f"https://cdn.example/seg_{n}.ts?hdnts=token123" for n in range(10, 40)]
+        urls = [f'https://cdn.example/seg_{n}.ts?hdnts=token123' for n in range(10, 40)]
         media = make_media(urls, media_sequence=10)
         tpl = detect_template(media)
-        assert tpl.url_for(5) == "https://cdn.example/seg_5.ts?hdnts=token123"
+        assert tpl.url_for(5) == 'https://cdn.example/seg_5.ts?hdnts=token123'
 
 
 class TestRejection:
     def test_random_names_rejected(self):
         urls = [
-            "https://cdn.example/a1b2c3.ts",
-            "https://cdn.example/d4e5f6.ts",
-            "https://cdn.example/07g8h9.ts",
+            'https://cdn.example/a1b2c3.ts',
+            'https://cdn.example/d4e5f6.ts',
+            'https://cdn.example/07g8h9.ts',
         ]
         media = make_media(urls, media_sequence=0)
         with pytest.raises(SchemaNotRecognized):
             detect_template(media)
 
     def test_too_few_segments(self):
-        media = make_media(["https://cdn.example/seg_1.ts"], media_sequence=1)
+        media = make_media(['https://cdn.example/seg_1.ts'], media_sequence=1)
         with pytest.raises(SchemaNotRecognized):
             detect_template(media)
 
     def test_no_running_number(self):
-        urls = ["https://cdn.example/static/segment.ts"] * 5
+        urls = ['https://cdn.example/static/segment.ts'] * 5
         media = make_media(urls, media_sequence=0)
         with pytest.raises(SchemaNotRecognized):
             detect_template(media)

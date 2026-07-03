@@ -26,7 +26,7 @@ from ..models import SegmentTemplate, UrlField
 
 log = logging.getLogger(__name__)
 
-DIGIT_RUN = re.compile(r"\d+")
+DIGIT_RUN = re.compile(r'\d+')
 DIV_CANDIDATES = (50, 100, 200, 500, 1000, 2000)
 MIN_SAMPLES = 3
 
@@ -51,7 +51,7 @@ def _column_width(strs: list[str]) -> int:
     """Feldbreite: nur als zero-padded werten, wenn eine führende Null
     beobachtet wurde, sonst unpadded formatieren."""
     widths = {len(s) for s in strs}
-    if len(widths) == 1 and any(s.startswith("0") and len(s) > 1 for s in strs):
+    if len(widths) == 1 and any(s.startswith('0') and len(s) > 1 for s in strs):
         return widths.pop()
     return 1
 
@@ -59,7 +59,7 @@ def _column_width(strs: list[str]) -> int:
 def _fit_affine(ns: list[int], vals: list[int]) -> UrlField | None:
     base = vals[0] - ns[0]
     if all(v - n == base for n, v in zip(ns, vals)):
-        return UrlField(kind="affine", width=1, base=base)
+        return UrlField(kind='affine', width=1, base=base)
     return None
 
 
@@ -81,7 +81,7 @@ def _fit_ring(ns: list[int], vals: list[int]) -> UrlField | None:
     for b in {0, 1, min(vals)}:
         a = (vals[0] - b - ns[0]) % m
         if all(((n + a) % m) + b == v for n, v in zip(ns, vals)):
-            return UrlField(kind="ring", width=1, offset=a, modulus=m, base=b)
+            return UrlField(kind='ring', width=1, offset=a, modulus=m, base=b)
     return None
 
 
@@ -94,7 +94,7 @@ def _fit_div(
         for a in [*offsets, 0, -1, 1]:
             base = vals[0] - (ns[0] + a) // d
             if all((n + a) // d + base == v for n, v in zip(ns, vals)):
-                return UrlField(kind="div", width=1, offset=a, modulus=d, base=base)
+                return UrlField(kind='div', width=1, offset=a, modulus=d, base=base)
     return None
 
 
@@ -106,18 +106,18 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
     """
     segments: list[SegmentInfo] = media.segments
     if len(segments) < MIN_SAMPLES:
-        raise SchemaNotRecognized("Zu wenige Segmente in der Playlist")
+        raise SchemaNotRecognized('Zu wenige Segmente in der Playlist')
     ns = [media.media_sequence + i for i in range(len(segments))]
 
     splits = [urlsplit(s.url) for s in segments]
-    bases = [urlunsplit((sp.scheme, sp.netloc, sp.path, "", "")) for sp in splits]
+    bases = [urlunsplit((sp.scheme, sp.netloc, sp.path, '', '')) for sp in splits]
     query = splits[-1].query  # bei Token-Queries die aktuellste verwenden
 
     tokenized = [_tokenize(base) for base in bases]
     literals0, runs0 = tokenized[0]
     for literals, runs in tokenized[1:]:
         if literals != literals0 or len(runs) != len(runs0):
-            raise SchemaNotRecognized("Segment-URLs haben unterschiedliche Struktur")
+            raise SchemaNotRecognized('Segment-URLs haben unterschiedliche Struktur')
 
     n_cols = len(runs0)
     columns = [[tok[1][i] for tok in tokenized] for i in range(n_cols)]
@@ -137,7 +137,7 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
             continue
         field.width = _column_width(columns[i])
         fields[i] = field
-        if field.kind == "ring":
+        if field.kind == 'ring':
             assert field.modulus
             ring_moduli.append(field.modulus)
             ring_offsets.append(field.offset)
@@ -147,12 +147,12 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
         vals = [int(s) for s in columns[i]]
         field = _fit_div(ns, vals, ring_moduli, ring_offsets)
         if field is None:
-            raise SchemaNotRecognized(f"Zahlengruppe {columns[i][:3]}... nicht klassifizierbar")
+            raise SchemaNotRecognized(f'Zahlengruppe {columns[i][:3]}... nicht klassifizierbar')
         field.width = _column_width(columns[i])
         fields[i] = field
 
-    if not any(f.kind in ("affine", "ring") for f in fields.values()):
-        raise SchemaNotRecognized("Keine fortlaufende Segmentnummer gefunden")
+    if not any(f.kind in ('affine', 'ring') for f in fields.values()):
+        raise SchemaNotRecognized('Keine fortlaufende Segmentnummer gefunden')
 
     # Template zusammensetzen; Felder in URL-Reihenfolge nummerieren
     ordered = sorted(fields)
@@ -160,7 +160,7 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
     for i in range(n_cols):
         parts.append(literals0[i])
         if i in fields:
-            parts.append("{%d}" % ordered.index(i))
+            parts.append('{%d}' % ordered.index(i))
         else:
             parts.append(columns[i][0])
     parts.append(literals0[-1])
@@ -174,7 +174,7 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
 
     durations = [s.duration for s in segments if s.duration]
     tpl = SegmentTemplate(
-        template="".join(parts),
+        template=''.join(parts),
         fields=[fields[i] for i in ordered],
         query=query,
         seg_duration=statistics.median(durations) if durations else 6.0,
@@ -186,13 +186,13 @@ def detect_template(media: MediaPlaylistInfo) -> SegmentTemplate:
     # Validierung: Template muss alle sichtbaren URLs exakt reproduzieren
     for base, n, sp in zip(bases, ns, splits):
         rebuilt = tpl.url_for(n)
-        expected = base + ("?" + sp.query if sp.query else "")
+        expected = base + ('?' + sp.query if sp.query else '')
         if sp.query != query:
             # abweichende (rotierende) Tokens: nur Pfad vergleichen
-            rebuilt = rebuilt.split("?")[0]
+            rebuilt = rebuilt.split('?')[0]
             expected = base
         if rebuilt != expected:
-            raise SchemaNotRecognized(f"Template reproduziert URL nicht: {rebuilt} != {expected}")
+            raise SchemaNotRecognized(f'Template reproduziert URL nicht: {rebuilt} != {expected}')
 
-    log.debug("Template erkannt: %s (Felder: %s)", tpl.template, tpl.fields)
+    log.debug('Template erkannt: %s (Felder: %s)', tpl.template, tpl.fields)
     return tpl

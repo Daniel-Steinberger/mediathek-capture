@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...channels import all_channels
+from ...ffmpeg.runner import run_ffmpeg
 from ...search.mediathekview import VodResult, search_vod
 from ...search.ranking import search_epg
 from ..services import AppServices, run_bg
@@ -37,10 +38,10 @@ class SearchView(QWidget):
         self._results: list = []
 
         self.edit = QLineEdit()
-        self.edit.setPlaceholderText("Sendung suchen (fuzzy, bester Treffer zuerst) ...")
-        self.epg_radio = QRadioButton("Programm (EPG)")
+        self.edit.setPlaceholderText('Sendung suchen (fuzzy, bester Treffer zuerst) ...')
+        self.epg_radio = QRadioButton('Programm (EPG)')
         self.epg_radio.setChecked(True)
-        self.vod_radio = QRadioButton("Mediatheken (VOD)")
+        self.vod_radio = QRadioButton('Mediatheken (VOD)')
         for radio in (self.epg_radio, self.vod_radio):
             radio.toggled.connect(lambda _: self._trigger())
 
@@ -50,15 +51,15 @@ class SearchView(QWidget):
         top.addWidget(self.vod_radio)
 
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Sender", "Zeit", "Titel", "Details"])
+        self.table.setHorizontalHeaderLabels(['Sender', 'Zeit', 'Titel', 'Details'])
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
 
-        self.action_btn = QPushButton("Timer anlegen")
+        self.action_btn = QPushButton('Timer anlegen')
         self.action_btn.clicked.connect(self._do_action)
-        self.status = QLabel("")
+        self.status = QLabel('')
         bottom = QHBoxLayout()
         bottom.addWidget(self.action_btn)
         bottom.addWidget(self.status, 1)
@@ -76,14 +77,14 @@ class SearchView(QWidget):
         self.edit.returnPressed.connect(self._search_now)
 
     def _trigger(self) -> None:
-        self.action_btn.setText("Timer anlegen" if self.epg_radio.isChecked() else "Herunterladen")
+        self.action_btn.setText('Timer anlegen' if self.epg_radio.isChecked() else 'Herunterladen')
         self._debounce.start()
 
     def _search_now(self) -> None:
         query = self.edit.text().strip()
         if len(query) < 2:
             return
-        self.status.setText("Suche ...")
+        self.status.setText('Suche ...')
         if self.epg_radio.isChecked():
             run_bg(self._search_epg(query), self.status.setText)
         else:
@@ -105,13 +106,13 @@ class SearchView(QWidget):
             name = by_id[e.channel_id].name if e.channel_id in by_id else e.channel_id
             cells = [
                 name,
-                f"{e.start.astimezone():%a %d.%m. %H:%M}",
+                f'{e.start.astimezone():%a %d.%m. %H:%M}',
                 e.title,
-                e.subtitle or "",
+                e.subtitle or '',
             ]
             for col, text in enumerate(cells):
                 self.table.setItem(row, col, QTableWidgetItem(text))
-        self.status.setText(f"{len(ranked)} Treffer im Programm")
+        self.status.setText(f'{len(ranked)} Treffer im Programm')
 
     async def _search_vod(self, query: str) -> None:
         results = await search_vod(self.services.client, self.services.monitor, query, size=60)
@@ -120,16 +121,16 @@ class SearchView(QWidget):
         self._results = results
         self.table.setRowCount(len(results))
         for row, r in enumerate(results):
-            dur = f"{r.duration_s // 60} min" if r.duration_s else ""
+            dur = f'{r.duration_s // 60} min' if r.duration_s else ''
             cells = [
                 r.channel,
-                f"{r.timestamp:%d.%m.%Y %H:%M}" if r.timestamp else "?",
-                f"{r.topic}: {r.title}" if r.topic else r.title,
+                f'{r.timestamp:%d.%m.%Y %H:%M}' if r.timestamp else '?',
+                f'{r.topic}: {r.title}' if r.topic else r.title,
                 dur,
             ]
             for col, text in enumerate(cells):
                 self.table.setItem(row, col, QTableWidgetItem(text))
-        self.status.setText(f"{len(results)} Mediathek-Treffer")
+        self.status.setText(f'{len(results)} Mediathek-Treffer')
 
     def _do_action(self) -> None:
         row = self.table.currentRow()
@@ -145,35 +146,36 @@ class SearchView(QWidget):
         by_id = {c.id: c for c in all_channels()}
         channel = by_id.get(entry.channel_id)
         if channel is None or not channel.master_url:
-            self.status.setText("Sender hat keinen aufnehmbaren Livestream.")
+            self.status.setText('Sender hat keinen aufnehmbaren Livestream.')
             return
         job = self.services.timer_manager.add(
-            entry.channel_id, entry.title, entry.start, entry.end,
-            epg_ref={"title": entry.title, "provider": entry.provider},
+            entry.channel_id,
+            entry.title,
+            entry.start,
+            entry.end,
+            epg_ref={'title': entry.title, 'provider': entry.provider},
         )
-        verb = "Aufnahme startet" if entry.start <= datetime.now().astimezone() else "Timer"
-        self.status.setText(f"{verb} {job.id}: {entry.title}")
+        verb = 'Aufnahme startet' if entry.start <= datetime.now().astimezone() else 'Timer'
+        self.status.setText(f'{verb} {job.id}: {entry.title}')
         self.timer_created.emit()
 
     def _download_vod(self, result: VodResult) -> None:
         url = result.best_url
         if not url:
-            self.status.setText("Kein Video-Link vorhanden.")
+            self.status.setText('Kein Video-Link vorhanden.')
             return
-        safe = result.title.replace("/", "-").replace(" ", "_")[:80]
-        default = str(self.services.cfg.recordings_path / "downloads" / f"{safe}.mkv")
-        target, _ = QFileDialog.getSaveFileName(self, "Speichern unter", default)
+        safe = result.title.replace('/', '-').replace(' ', '_')[:80]
+        default = str(self.services.cfg.recordings_path / 'downloads' / f'{safe}.mkv')
+        target, _ = QFileDialog.getSaveFileName(self, 'Speichern unter', default)
         if not target:
             return
         Path(target).parent.mkdir(parents=True, exist_ok=True)
-        self.status.setText(f"Lade {result.title} ...")
+        self.status.setText(f'Lade {result.title} ...')
         run_bg(self._run_download(url, target), self.status.setText)
 
     async def _run_download(self, url: str, target: str) -> None:
-        from ...ffmpeg.runner import run_ffmpeg
-
         await run_ffmpeg(
-            ["-i", url, "-c", "copy", target],
-            on_progress=lambda p: self.status.setText(f"Download: {p * 100:.0f} %"),
+            ['-i', url, '-c', 'copy', target],
+            on_progress=lambda p: self.status.setText(f'Download: {p * 100:.0f} %'),
         )
-        self.status.setText(f"Fertig: {target}")
+        self.status.setText(f'Fertig: {target}')
