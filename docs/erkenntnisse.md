@@ -100,6 +100,36 @@ das gemeinsame Zeitfenster.
   aufrufen, wenn der Loop läuft (im Konstruktor via `QTimer.singleShot(0, …)`
   aufschieben).
 
+## Erkenntnisse aus dem Testausbau (100% Coverage, 2026-07-04)
+
+Beim Vertesten der gesamten Codebasis (22 auf 336 Tests) gefundene echte
+Fehler und Lehren:
+
+- **libx264-Profilnamen**: ffprobe meldet Profile wie "Constrained
+  Baseline" oder "High 4:2:2"; naives lower/strip ergibt ungültige
+  libx264-Namen (`constrainedbaseline`), der Smart-Cut bricht ab. Lösung:
+  Normalisierung gegen eine Whitelist (`baseline, main, high, high10,
+  high422, high444`), "Constrained"-Präfix entfernen, Unbekanntes
+  weglassen (ffmpeg/cut.py::_x264_profile). Betrifft reale Streams.
+- **set-Iteration ist nichtdeterministisch**: Die Ring-Erkennung probierte
+  Basiswert-Kandidaten aus einem `set` — je nach Hash-Seed andere
+  Reihenfolge. Beim sichtbaren Umlauf ist der Basiswert beweisbar
+  `min(vals)`; der Kandidaten-Loop wurde durch diese Herleitung ersetzt.
+- **Tote Zweige lieber löschen als vertesten**: `except CONNECTIVITY_ERRORS`
+  im Prober war unerreichbar (monitor.guarded schluckt Netzfehler intern);
+  der `n in segs`-Check im Backfill ebenso (Range beginnt oberhalb von
+  `max(segs)`). Branch-Coverage deckt solche Leichen zuverlässig auf.
+- **Leere HTTP-200-Antworten**: Der Segment-Downloader wertet 200 ohne
+  Body korrekt als Fehlschlag — Mocks müssen Inhalte liefern, sonst testet
+  man den falschen Pfad.
+- **Matroska + `-ss` (Input-Seek) landet auf Cue-Punkten** — bereits oben
+  dokumentiert, durch die ffmpeg-Integrationstests jetzt dauerhaft
+  abgesichert (exakte Dauer-Assertions auf echte Mini-Clips).
+- **Qt/asyncio testbar machen**: `asyncio.create_task` in QObject-Konstruktoren
+  vermeiden (kein laufender Loop); Fire-and-forget-Coroutinen hinter einer
+  kleinen Indirektion (`run_bg`) halten, die Tests synchron ersetzen können;
+  mpv über eine Fake-Klasse mit identischer API testen statt libmpv zu laden.
+
 ## Verifikations-Ergebnisse (0.1.0)
 
 - 30-s-/24-s-Testaufnahmen SWR: A/V-Spuren segmentgenau synchron
