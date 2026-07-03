@@ -1,0 +1,145 @@
+"""Tests für AppServices (GUI-Dienste) mit Fake-CDN statt echtem Netz."""
+
+import asyncio
+
+import pytest
+
+from mediathek_capture.gui import services as services_mod
+from mediathek_capture.gui.services import run_bg
+from tests.conftest import zdf_channel
+
+
+class TestRecordingFlow:
+    def test_start_and_finish_recording(self, gui_services):
+        services = gui_services
+        services.cdn.window_start = 1000
+        progress, finished = [], []
+        services.recording_progress.connect(lambda *a: progress.append(a))
+        services.recording_finished.connect(finished.append)
+
+        async def scenario():
+            session = await services.start_recording(
+                zdf_channel(), quality='best', title='GUI-Test'
+            )
+            session.target_start = services.cdn.seg_time(1008)
+            assert services.is_recording(session.id)
+            await asyncio.gather(*services._recorder_tasks)
+            return session
+
+        session = asyncio.run(scenario())
+        assert not services.is_recording(session.id)
+        assert finished == [session.id]
+        assert progress and progress[0][0] == session.id
+        segs = services.store.load_segments(session.id, 'video')
+        assert segs  # es wurde tatsächlich aufgezeichnet
+
+    def test_start_recording_without_rendition(self, gui_services, monkeypatch):
+        class EmptyMaster:
+            def video_by_quality(self, q):
+                return None
+
+        async def empty(*a, **kw):
+            return EmptyMaster()
+
+        monkeypatch.setattr(services_mod, 'load_master', empty)
+        with pytest.raises(RuntimeError, match='Keine Video-Rendition'):
+            asyncio.run(gui_services.start_recording(zdf_channel()))
+
+    def test_stop_recording(self, gui_services):
+        services = gui_services
+        services.cdn.endlist = False
+
+        async def scenario():
+            session = await services.start_recording(zdf_channel())
+            await asyncio.sleep(0.05)
+            services.stop_recording(session.id)
+            await asyncio.gather(*services._recorder_tasks)
+            services.stop_recording('unbekannt')  # no-op
+
+        asyncio.run(scenario())
+
+    def test_connectivity_signal_wired(self, gui_services):
+        states = []
+        gui_services.connectivity_changed.connect(states.append)
+        gui_services.monitor._set_state(False)
+        gui_services.monitor._set_state(True)
+        assert states == [False, True]
+
+    def test_timer_event_signal_wired(self, gui_services):
+        events = []
+        gui_services.timer_event.connect(lambda jid, ev: events.append(ev))
+        job = gui_services.timer_manager.add(
+            'zdf',
+            'X',
+            __import__('datetime').datetime.now().astimezone(),
+            __import__('datetime').datetime.now().astimezone(),
+        )
+        gui_services.timer_manager._on_event(job, 'started')
+        assert events == ['started']
+
+    def test_background_start_and_shutdown(self, gui_services, monkeypatch):
+        from mediathek_capture.scheduler.ntp import NtpChecker, NtpStatus
+
+        async def fake_check(self):
+            self.status = NtpStatus(offset_s=0.0, checked_at=1.0)
+            return self.status
+
+        monkeypatch.setattr(NtpChecker, 'check', fake_check)
+
+        async def scenario():
+            gui_services.start_background()
+            await asyncio.sleep(0.05)
+            await gui_services.shutdown()
+
+        asyncio.run(scenario())
+        assert gui_services._timer_task.cancelled() or gui_services._timer_task.done()
+
+
+class TestRunBg:
+    def test_success(self):
+        async def ok():
+            return 42
+
+        async def scenario():
+            task = run_bg(ok())
+            return await task
+
+        assert asyncio.run(scenario()) == 42
+
+    def test_error_reports_callback(self):
+        errors = []
+
+        async def boom():
+            raise ValueError('kaputt')
+
+        async def scenario():
+            await run_bg(boom(), errors.append)
+
+        asyncio.run(scenario())
+        assert errors == ['kaputt']
+
+    def test_error_without_callback_is_logged(self, caplog):
+        async def boom():
+            raise ValueError('leise')
+
+        async def scenario():
+            await run_bg(boom())
+
+        with caplog.at_level('ERROR'):
+            asyncio.run(scenario())
+        assert any('Hintergrund-Task' in r.message for r in caplog.records)
+
+
+class TestShutdownStopsRecorders:
+    def test_active_recorder_is_stopped_on_shutdown(self, gui_services):
+        services = gui_services
+        services.cdn.endlist = False  # Aufnahme läuft weiter
+
+        async def scenario():
+            await services.start_recording(zdf_channel())
+            await asyncio.sleep(0.03)
+            await services.shutdown()  # stoppt laufende Recorder
+            await asyncio.gather(*services._recorder_tasks, return_exceptions=True)
+
+        asyncio.run(scenario())
+        assert not services._recorders

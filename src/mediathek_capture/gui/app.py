@@ -40,14 +40,18 @@ def _preload_local_syslibs() -> None:
             log.warning('Konnte %s nicht laden: %s', so.name, e)
 
 
-def run_gui() -> int:
-    # mpv-wid-Embedding braucht X11; unter Wayland via XWayland erzwingen.
-    # (Muss vor der QApplication-Erzeugung passieren, nicht vor dem Import.)
+def _prepare_environment() -> None:
+    """Muss vor der QApplication-Erzeugung laufen (nicht nur vor dem Import)."""
+    # mpv-wid-Embedding braucht X11; unter Wayland via XWayland erzwingen
     if os.environ.get('XDG_SESSION_TYPE') == 'wayland':
         os.environ.setdefault('QT_QPA_PLATFORM', 'xcb')
     # mpv verlangt LC_NUMERIC=C (Dezimalpunkt)
     locale.setlocale(locale.LC_NUMERIC, 'C')
     _preload_local_syslibs()
+
+
+def run_gui() -> int:  # pragma: no cover - startet den blockierenden Qt-Eventloop
+    _prepare_environment()
 
     app = QApplication(sys.argv)
     app.setApplicationName('mediathek-capture')

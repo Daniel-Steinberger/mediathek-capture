@@ -69,6 +69,18 @@ async def _video_codec(src: Path) -> tuple[str, dict]:
     return '', {}
 
 
+# von libx264 akzeptierte Profilnamen; ffprobe liefert z.B. "Constrained
+# Baseline" oder "High 4:2:2", die normalisiert werden müssen
+X264_PROFILES = {'baseline', 'main', 'high', 'high10', 'high422', 'high444'}
+
+
+def _x264_profile(raw: str) -> str | None:
+    name = raw.lower().replace(' ', '').replace(':', '')
+    if name.startswith('constrained'):
+        name = name.removeprefix('constrained')
+    return name if name in X264_PROFILES else None
+
+
 def _encoder_args(codec: str, vstream: dict) -> list[str]:
     """Encoder-Parameter für Randstücke, dem Original angenähert. Audio wird
     an den Rändern mit-encodiert (AAC), da Audio-Copy beim Seeken in
@@ -78,7 +90,9 @@ def _encoder_args(codec: str, vstream: dict) -> list[str]:
     if vstream.get('pix_fmt'):
         args += ['-pix_fmt', vstream['pix_fmt']]
     if codec == 'h264' and vstream.get('profile'):
-        args += ['-profile:v', str(vstream['profile']).lower().replace(' ', '')]
+        profile = _x264_profile(str(vstream['profile']))
+        if profile:
+            args += ['-profile:v', profile]
     args += ['-c:a', 'aac', '-b:a', '192k']
     return args
 

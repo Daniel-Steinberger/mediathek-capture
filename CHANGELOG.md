@@ -6,6 +6,19 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Added
+- Vollständige Testsuite (336 Tests) mit **100% Branch-Coverage** als
+  erzwungener Pflicht (pytest-cov, `fail_under = 100`, Pre-Commit-Gate);
+  Test-Infrastruktur: Fake-HLS-CDN über httpx.MockTransport, echte
+  ffmpeg-Mini-Clips, pytest-qt offscreen mit Fake-mpv
+
+### Fixed
+- Smart-Cut scheiterte bei Streams mit Profil "Constrained Baseline" oder
+  "High 4:2:2" (ungültiger libx264-Profilname); Profile werden jetzt
+  normalisiert und unbekannte übersprungen
+- GUI: Aufnahme-Task wurde nicht referenziert und konnte vom Garbage
+  Collector abgeräumt werden
+
 ### Changed
 - Lint-Regelgruppen B, PLE, LOG, G, DTZ und RUF aktiviert (TC bewusst nicht);
   Funde behoben: `zip(strict=True)` in der Schema-Erkennung, explizite

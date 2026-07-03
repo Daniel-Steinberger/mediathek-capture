@@ -72,16 +72,16 @@ def _fit_ring(ns: list[int], vals: list[int]) -> UrlField | None:
             continue
         if d >= 0:  # nur Rücksprünge sind gültige Umläufe
             return None
-        moduli.add(vals[j] - vals[j + 1] + 1)
+        moduli.add(vals[j] - vals[j + 1] + 1)  # Rücksprung um m-1 => m >= 2
     if len(moduli) != 1:
         return None
     m = moduli.pop()
-    if m < 2:
-        return None
-    for b in {0, 1, min(vals)}:
-        a = (vals[0] - b - ns[0]) % m
-        if all(((n + a) % m) + b == v for n, v in zip(ns, vals, strict=True)):
-            return UrlField(kind='ring', width=1, offset=a, modulus=m, base=b)
+    # Der Basiswert ist der kleinste beobachtete Wert: ein sichtbarer Umlauf
+    # durchläuft die Basis zwangsläufig.
+    b = min(vals)
+    a = (vals[0] - b - ns[0]) % m
+    if all(((n + a) % m) + b == v for n, v in zip(ns, vals, strict=True)):
+        return UrlField(kind='ring', width=1, offset=a, modulus=m, base=b)
     return None
 
 

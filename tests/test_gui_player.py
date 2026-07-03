@@ -1,0 +1,341 @@
+"""Tests für mpv-Widget (mit Fake-libmpv), Transportleiste und Timeline."""
+
+import ctypes.util
+import importlib
+import sys
+from typing import ClassVar
+
+import pytest
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QMouseEvent
+
+from mediathek_capture.gui import app as app_mod
+from mediathek_capture.gui.player import mpv_widget as mw
+from mediathek_capture.gui.player.controls import TimelineWidget, TransportBar, fmt_time
+
+
+class FakeMpv:
+    """Nachbildung der python-mpv-API für Widget-Tests ohne echte Hardware."""
+
+    instances: ClassVar[list] = []
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+        self.observers = {}
+        self.pause = False
+        self.commands = []
+        self.played = []
+        self.seeks = []
+        self.time_pos = None
+        self.terminated = False
+        FakeMpv.instances.append(self)
+
+    def property_observer(self, name):
+        def decorator(fn):
+            self.observers[name] = fn
+            return fn
+
+        return decorator
+
+    def play(self, source):
+        self.played.append(source)
+
+    def stop(self):
+        self.commands.append('stop')
+
+    def seek(self, amount, reference='relative', precision='exact'):
+        self.seeks.append((amount, reference))
+
+    def command(self, *args):
+        self.commands.append(args)
+
+    def terminate(self):
+        self.terminated = True
+
+
+@pytest.fixture
+def fake_mpv(monkeypatch):
+    FakeMpv.instances.clear()
+    monkeypatch.setattr(mw, 'MPV_AVAILABLE', True)
+    monkeypatch.setattr(mw, 'mpv', type('m', (), {'MPV': FakeMpv}))
+    return FakeMpv
+
+
+class TestMpvWidget:
+    def test_widget_with_fake_mpv(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        assert w.available
+        backend = fake_mpv.instances[0]
+
+        w.play('https://x/master.m3u8')
+        assert backend.played == ['https://x/master.m3u8']
+        assert backend.pause is False
+
+        w.toggle_pause()
+        assert backend.pause is True
+
+        w.seek(12.5)
+        w.seek_relative(-5)
+        assert backend.seeks == [(12.5, 'absolute'), (-5, 'relative')]
+
+        w.frame_step()
+        w.frame_step(backwards=True)
+        assert 'frame-step' in backend.commands[0]
+        assert 'frame-back-step' in backend.commands[1]
+
+        backend.time_pos = 3.5
+        assert w.position_s == 3.5
+        backend.time_pos = None
+        assert w.position_s == 0.0
+
+        w.stop()
+        assert w._current_source is None
+
+        w.close_player()
+        assert backend.terminated
+        w.close_player()  # zweiter Aufruf ist harmlos
+
+    def test_observers_emit_signals(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        backend = fake_mpv.instances[0]
+        positions, durations, playing = [], [], []
+        w.position_changed.connect(positions.append)
+        w.duration_changed.connect(durations.append)
+        w.playing_changed.connect(playing.append)
+
+        backend.observers['time-pos']('time-pos', 7.25)
+        backend.observers['time-pos']('time-pos', None)  # ignoriert
+        backend.observers['duration']('duration', 60.0)
+        backend.observers['duration']('duration', None)  # ignoriert
+        backend.observers['pause']('pause', True)
+        assert positions == [7.25]
+        assert durations == [60.0]
+        assert playing == [False]
+
+    def test_controls_noop_without_source(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        backend = fake_mpv.instances[0]
+        w.toggle_pause()
+        w.seek(1)
+        w.seek_relative(1)
+        w.frame_step()
+        assert backend.seeks == [] and backend.commands == []
+
+    def test_seek_tolerates_not_ready(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        backend = fake_mpv.instances[0]
+
+        def boom(*a, **kw):
+            raise SystemError('mpv not ready')
+
+        backend.seek = boom
+        w.play('x')
+        w.seek(1)  # darf nicht durchschlagen
+        w.seek_relative(1)
+
+    def test_unavailable_shows_hint(self, qtbot, monkeypatch):
+        monkeypatch.setattr(mw, 'MPV_AVAILABLE', False)
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        assert not w.available
+        # alle Steueraufrufe sind No-Ops
+        w.play('x')
+        w.stop()
+        w.toggle_pause()
+        w.seek(1)
+        w.seek_relative(1)
+        w.frame_step()
+        assert w.position_s == 0.0
+        w.close_player()
+
+
+class TestModuleImportFallbacks:
+    def test_import_without_libmpv_sets_flag(self, monkeypatch):
+        """Simulierter Import-Fehler: MPV_AVAILABLE wird False."""
+        monkeypatch.setitem(sys.modules, 'mpv', None)  # Import schlägt fehl
+        monkeypatch.setattr(ctypes.util, 'find_library', lambda name: None)
+        monkeypatch.setattr(mw, 'data_dir', lambda: importlib.import_module('pathlib').Path('/x'))
+        module = importlib.reload(mw)
+        try:
+            assert module.MPV_AVAILABLE is False
+            assert module.MPV_ERROR
+        finally:
+            monkeypatch.undo()
+            importlib.reload(mw)
+
+    def test_preload_skips_when_system_lib_present(self, monkeypatch):
+        monkeypatch.setattr(ctypes.util, 'find_library', lambda name: 'libmpv.so.2')
+        mw._preload_local_libmpv()  # kehrt sofort zurück
+
+    def test_preload_without_candidates(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(ctypes.util, 'find_library', lambda name: None)
+        monkeypatch.setattr(mw, 'data_dir', lambda: tmp_path)
+        mw._preload_local_libmpv()  # kein libmpv-Verzeichnis -> no-op
+
+
+class TestAppPreload:
+    def test_preload_syslibs_paths(self, tmp_path, monkeypatch, caplog):
+        libdir = tmp_path / 'libmpv'
+        libdir.mkdir()
+        (libdir / 'kaputt.so.1').write_bytes(b'kein elf')  # OSError-Pfad
+        (libdir / 'voll.so.1.2.3').write_bytes(b'x')  # wird übersprungen (kein SONAME)
+        monkeypatch.setattr(app_mod, 'data_dir', lambda: tmp_path)
+        with caplog.at_level('WARNING'):
+            app_mod._preload_local_syslibs()
+        assert any('kaputt' in r.message for r in caplog.records)
+
+    def test_preload_without_dir(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(app_mod, 'data_dir', lambda: tmp_path / 'fehlt')
+        app_mod._preload_local_syslibs()
+
+    def test_prepare_environment_wayland(self, monkeypatch):
+        monkeypatch.setenv('XDG_SESSION_TYPE', 'wayland')
+        monkeypatch.delenv('QT_QPA_PLATFORM', raising=False)
+        monkeypatch.setattr(app_mod, '_preload_local_syslibs', lambda: None)
+        app_mod._prepare_environment()
+        import os
+
+        assert os.environ['QT_QPA_PLATFORM'] == 'xcb'
+
+    def test_prepare_environment_x11(self, monkeypatch):
+        monkeypatch.setenv('XDG_SESSION_TYPE', 'x11')
+        monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
+        monkeypatch.setattr(app_mod, '_preload_local_syslibs', lambda: None)
+        app_mod._prepare_environment()
+        import os
+
+        assert os.environ['QT_QPA_PLATFORM'] == 'offscreen'
+
+
+class TestFmtTime:
+    def test_formats(self):
+        assert fmt_time(0) == '0:00:00.000'
+        assert fmt_time(3661.5) == '1:01:01.500'
+        assert fmt_time(-3) == '0:00:00.000'
+
+
+def press_at(widget, x: float):
+    return QMouseEvent(
+        QMouseEvent.Type.MouseButtonPress,
+        QPointF(x, 10),
+        Qt.LeftButton,
+        Qt.LeftButton,
+        Qt.NoModifier,
+    )
+
+
+class TestTimeline:
+    def test_seek_by_click_and_drag(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(101, 36)
+        tl.set_duration(100.0)
+        seeks = []
+        tl.seek_requested.connect(seeks.append)
+        tl.mousePressEvent(press_at(tl, 50))
+        assert seeks and 45 < seeks[0] < 55
+        move = QMouseEvent(
+            QMouseEvent.Type.MouseMove, QPointF(75, 10), Qt.NoButton, Qt.LeftButton, Qt.NoModifier
+        )
+        tl.mouseMoveEvent(move)
+        assert 70 < seeks[-1] < 80
+
+    def test_click_without_duration_is_ignored(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        seeks = []
+        tl.seek_requested.connect(seeks.append)
+        tl.mousePressEvent(press_at(tl, 50))
+        move = QMouseEvent(
+            QMouseEvent.Type.MouseMove, QPointF(75, 10), Qt.NoButton, Qt.LeftButton, Qt.NoModifier
+        )
+        tl.mouseMoveEvent(move)
+        assert seeks == []
+
+    def test_painting_with_all_elements(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(200, 36)
+        tl.set_duration(100.0)
+        tl.set_position(30.0)
+        tl.set_marks(10.0, 80.0)
+        tl.set_keyframes([0.0, 25.0, 50.0, 75.0])
+        image = tl.grab()  # löst paintEvent aus
+        assert not image.isNull()
+        # nur In-Marker (Out offen) und Nullduration-Pfad
+        tl.set_marks(10.0, None)
+        assert not tl.grab().isNull()
+        tl.set_duration(0.0)
+        assert not tl.grab().isNull()
+
+
+class TestTransportBar:
+    def test_wiring_and_time_label(self, qtbot, fake_mpv):
+        player = mw.MpvWidget()
+        qtbot.addWidget(player)
+        bar = TransportBar(player)
+        qtbot.addWidget(bar)
+        backend = fake_mpv.instances[0]
+        player.play('x')
+
+        bar.play_btn.click()
+        assert backend.pause is True
+
+        # Signale aus dem Player aktualisieren Timeline und Label
+        player.duration_changed.emit(120.0)
+        player.position_changed.emit(60.0)
+        qtbot.waitUntil(lambda: bar.timeline.position == 60.0, timeout=1000)
+        assert '0:01:00.000 / 0:02:00.000' == bar.time_label.text()
+
+        # Buttons: -5s/+5s und Frame-Steps
+        for btn_text in ('-5s', '+5s', '◀|', '|▶'):
+            for btn in bar.findChildren(type(bar.play_btn)):
+                if btn.text() == btn_text:
+                    btn.click()
+        assert (-5, 'relative') in backend.seeks
+        assert (5, 'relative') in backend.seeks
+        assert ('frame-back-step',) in backend.commands
+        assert ('frame-step',) in backend.commands
+
+        # Timeline-Klick führt zu absolutem Seek
+        bar.timeline.set_duration(120.0)
+        bar.timeline.resize(120, 36)
+        bar.timeline.mousePressEvent(press_at(bar.timeline, 60))
+        assert any(ref == 'absolute' for _, ref in backend.seeks)
+
+
+class TestFinalGaps:
+    def test_preload_loads_real_library(self, tmp_path, monkeypatch):
+        """Erfolgspfad: eine echte ladbare Bibliothek wird vorgeladen."""
+        libdir = tmp_path / 'libmpv'
+        libdir.mkdir()
+        import ctypes.util as cu
+
+        libc = cu.find_library('c')
+        # ldconfig liefert den SONAME; die Datei liegt im Standardpfad
+        (libdir / 'libecht.so.6').symlink_to(f'/lib/x86_64-linux-gnu/{libc}')
+        monkeypatch.setattr(app_mod, 'data_dir', lambda: tmp_path)
+        app_mod._preload_local_syslibs()
+
+    def test_timeline_click_on_one_pixel_widget(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(1, 36)
+        tl.set_duration(100.0)
+        seeks = []
+        tl.seek_requested.connect(seeks.append)
+        tl.mousePressEvent(press_at(tl, 0))
+        assert seeks == [0.0]
+
+    def test_timeline_paint_without_marks_and_only_out(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(100, 36)
+        tl.set_duration(50.0)
+        assert not tl.grab().isNull()  # keine Marker
+        tl.set_marks(None, 40.0)
+        assert not tl.grab().isNull()  # nur Out-Marker

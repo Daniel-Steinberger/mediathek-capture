@@ -26,6 +26,25 @@ mcap = "mediathek_capture.cli:main"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "live: Tests gegen echte Sender-/EPG-Endpunkte (nicht im Coverage-Gate)",
+]
+addopts = "-m 'not live'"
+
+[tool.coverage.run]
+branch = true
+source = ["mediathek_capture"]
+
+[tool.coverage.report]
+# 100% ist Pflicht; Ausnahmen NUR über '# pragma: no cover' mit
+# Begründungskommentar (siehe CLAUDE.md).
+fail_under = 100
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
 
 [tool.ruff]
 line-length = 100
@@ -56,5 +75,7 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "pytest-cov>=7.1.0",
+    "pytest-qt>=4.5.0",
     "ruff>=0.15.20",
 ]

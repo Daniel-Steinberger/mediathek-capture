@@ -95,9 +95,20 @@ In der GUI läuft der Timer-Daemon automatisch mit. Aufnahmen liegen unter
 
 ## Entwicklung
 
+Es gilt TDD mit **100% Branch-Coverage als erzwungener Pflicht** (Details
+und Testinfrastruktur: siehe Kommentare in `pyproject.toml` und
+`tests/conftest.py`):
+
 ```bash
-uv run pytest            # 22 Tests: Schema-Erkennung, Prober, Ranking, Resilienz
+uv run pytest --cov      # volle Suite (336 Tests) mit Coverage-Gate
+uv run pytest tests/test_schema.py -k ring   # schneller TDD-Zyklus
 ```
+
+Der Pre-Commit-Hook formatiert (ruff) und lässt nur Commits durch, die das
+Coverage-Gate bestehen. Netzwerk wird in Tests nie real angesprochen
+(Fake-HLS-CDN via httpx.MockTransport); ffmpeg-Tests nutzen echte,
+per lavfi generierte Mini-Clips; die GUI wird offscreen mit Fake-mpv
+getestet.
 
 Architektur: Kernbibliothek (`hls/`, `probing/`, `recorder/`, `epg/`,
 `search/`, `scheduler/`, `ffmpeg/`) ist Qt-frei und async (httpx); die GUI

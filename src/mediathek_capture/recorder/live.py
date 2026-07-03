@@ -204,9 +204,8 @@ class LiveRecorder:
         if track.template is not None and segs and playlist_ns:
             known_max = max(segs)
             window_min = min(playlist_ns)
+            # alle n im Bereich sind neu: known_max ist bereits max(segs)
             for n in range(known_max + 1, window_min):
-                if n in segs:
-                    continue
                 url = track.template.url_for(n)
                 new.append(
                     SegmentRef(

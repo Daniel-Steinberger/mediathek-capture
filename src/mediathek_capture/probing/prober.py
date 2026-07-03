@@ -19,7 +19,7 @@ from typing import Callable
 import httpx
 
 from ..models import SegmentTemplate
-from ..net import CONNECTIVITY_ERRORS, ConnectivityMonitor
+from ..net import ConnectivityMonitor
 
 log = logging.getLogger(__name__)
 
@@ -79,14 +79,13 @@ class Prober:
         async with self._sem:
             for attempt in range(3):
                 await self._throttle()
-                try:
-                    resp = await self._monitor.guarded(lambda: self._client.head(url))
-                    if resp.status_code in (405, 501):
-                        resp = await self._monitor.guarded(
-                            lambda: self._client.get(url, headers={'Range': 'bytes=0-1'})
-                        )
-                except CONNECTIVITY_ERRORS:  # guarded gibt bei Dauerausfall weiter
-                    continue
+                # Netzausfälle behandelt monitor.guarded intern (warten und
+                # wiederholen); hier kommen nur echte HTTP-Antworten an.
+                resp = await self._monitor.guarded(lambda: self._client.head(url))
+                if resp.status_code in (405, 501):
+                    resp = await self._monitor.guarded(
+                        lambda: self._client.get(url, headers={'Range': 'bytes=0-1'})
+                    )
                 self.stats.requests += 1
                 if resp.status_code in (200, 206):
                     return True

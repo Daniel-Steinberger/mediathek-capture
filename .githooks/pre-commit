@@ -1,12 +1,19 @@
 #!/bin/sh
-# Pre-Commit-Hook: ruff-Formatierung und Import-Sortierung auf gestagte
-# Python-Dateien anwenden. Aktivierung (einmalig pro Clone):
+# Pre-Commit-Hook:
+#   1. ruff-Formatierung und Import-Sortierung auf gestagte Python-Dateien
+#      (nicht autofixbare Verstöße blockieren den Commit, gewollt)
+#   2. Volle Testsuite mit Coverage-Gate (100%, siehe pyproject.toml)
+# Aktivierung (einmalig pro Clone):
 #   git config core.hooksPath .githooks
 set -e
 
 files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
-[ -z "$files" ] && exit 0
+if [ -n "$files" ]; then
+    echo "$files" | xargs uv run ruff check --fix --quiet
+    echo "$files" | xargs uv run ruff format --quiet
+    echo "$files" | xargs git add
+fi
 
-echo "$files" | xargs uv run ruff check --fix --quiet
-echo "$files" | xargs uv run ruff format --quiet
-echo "$files" | xargs git add
+echo "pre-commit: Testsuite mit Coverage-Gate läuft ..."
+# kein Pipe: der Exit-Code von pytest muss den Commit blockieren können
+uv run pytest -q --cov
