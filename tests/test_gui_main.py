@@ -8,6 +8,7 @@ from mediathek_capture.gui import main_window as mwin_mod
 from mediathek_capture.gui.main_window import MainWindow
 from mediathek_capture.gui.player import mpv_widget as mw
 from mediathek_capture.gui.player import panel as panel_mod
+from mediathek_capture.gui.views import epg_view as epg_mod
 from mediathek_capture.scheduler.ntp import NtpStatus
 from tests.conftest import zdf_channel
 from tests.test_gui_player import FakeMpv
@@ -26,6 +27,9 @@ def fake_mpv(monkeypatch):
 def window(qtbot, gui_services, fake_mpv, monkeypatch):
     monkeypatch.setattr(mwin_mod, 'run_bg', sync_run_bg)
     monkeypatch.setattr(panel_mod, 'run_bg', sync_run_bg)
+    # Fokuswechsel (Dock verstecken) kann die Senderliste eine Auswahl
+    # emittieren lassen -> EPG-Reload braucht ein synchrones run_bg
+    monkeypatch.setattr(epg_mod, 'run_bg', sync_run_bg)
 
     async def fake_ntp_check(self):
         self.status = NtpStatus(offset_s=0.01, checked_at=1.0)
@@ -122,25 +126,50 @@ class TestMainWindow:
         asyncio.run(scenario(NtpStatus(offset_s=None, checked_at=1.0, error='x')))
         assert 'nicht erreichbar' in window.ntp_label.text()
 
-    def test_player_fullscreen_roundtrip(self, window):
+    def test_player_fullscreen_hides_controls(self, window):
         from PySide6.QtCore import Qt
 
         dock = window.player_dock
         panel = window.player_panel
 
         window._toggle_player_fullscreen()
-        # Panel wandert in ein rahmenloses Top-Level in Bildschirmgröße
+        # Panel wandert in ein rahmenloses Top-Level in Bildschirmgröße,
+        # Vollbild zeigt nur das Bild (keine Bedienelemente)
         fs = window._fs_window
         assert fs is not None
         assert panel.window() is fs
         assert fs.windowFlags() & Qt.WindowType.FramelessWindowHint
         assert fs.geometry() == fs.screen().geometry()
         assert dock.isHidden()
+        assert not panel.transport.isVisibleTo(panel)
+        assert not panel.cut_bar.isVisibleTo(panel)
+        assert not panel.status_line.isVisibleTo(panel)
 
         window._toggle_player_fullscreen()
         assert window._fs_window is None
         assert dock.widget() is panel  # Panel ist zurück im Dock
         assert not dock.isHidden()
+        assert panel.transport.isVisibleTo(panel)  # Bedienelemente wieder da
+
+    def test_player_maximized_keeps_controls(self, window):
+        panel = window.player_panel
+        window._toggle_player_maximized()
+        assert window._fs_window is not None
+        assert panel.transport.isVisibleTo(panel)  # Maximiert behält die Bedienung
+        assert panel.cut_bar.isVisibleTo(panel)
+        window._toggle_player_maximized()
+        assert window._fs_window is None
+
+    def test_switch_between_maximized_and_fullscreen(self, window):
+        panel = window.player_panel
+        window._toggle_player_maximized()
+        fs = window._fs_window
+        window._toggle_player_fullscreen()  # Wechsel ohne neues Fenster
+        assert window._fs_window is fs
+        assert not panel.transport.isVisibleTo(panel)
+        window.player_panel.fullscreen_exit_requested.emit()  # Esc beendet beides
+        assert window._fs_window is None
+        assert panel.transport.isVisibleTo(panel)
 
     def test_float_button_tooltip_follows_state(self, window):
         from PySide6.QtWidgets import QAbstractButton
@@ -153,11 +182,15 @@ class TestMainWindow:
         assert btn.toolTip() == 'Playerfenster lösen'
 
     def test_fullscreen_signals_wired_and_idempotent(self, window):
-        window._set_player_fullscreen(False)  # bereits aus -> no-op
+        window._set_player_view(None)  # bereits aus -> no-op
         window.player_panel.fullscreen_toggled.emit()
-        assert window._player_fullscreen
+        assert window._player_view == 'vollbild'
         window.player_panel.fullscreen_exit_requested.emit()
-        assert not window._player_fullscreen
+        assert window._player_view is None
+        window.player_panel.maximize_toggled.emit()
+        assert window._player_view == 'maximiert'
+        window.player_panel.maximize_toggled.emit()
+        assert window._player_view is None
 
     def test_close_event_shuts_down(self, window, fake_mpv):
         window.close()

@@ -41,7 +41,7 @@ die GUI lädt sie beim Start automatisch.
 - **Unten**: Player-Dock, die zentrale Steuerfläche: Zeitleiste mit
   In-/Out-Markern, Keyframe-Ticks, grüner Hinterlegung bereits
   heruntergeladener Zeiträume und EPG-Streifen; Transportleiste
-  (Play/Pause, ±5 s, Frame vor/zurück, Stummschalten, Vollbild);
+  (Play/Pause, ±5 s, Frame vor/zurück, Stummschalten, Maximieren, Vollbild);
   darunter je nach Modus die Schnitt- bzw. Aufnahme-Zeile und eine
   Statuszeile mit Auflösung und Tonspur-Info. Der Knopf rechts oben im
   Dock löst den Player als eigenes Fenster.
@@ -93,8 +93,13 @@ Fokus hat (ins Videobild klicken):
 | `I` / `O` | In-/Out-Punkt setzen |
 | `M` | Stummschalten |
 | `9` / `0` | Lautstärke leiser/lauter |
-| `F` | Vollbild ein/aus |
-| `Esc` | Vollbild verlassen |
+| `F` / Doppelklick | Vollbild ein/aus (nur Bild, ohne Bedienelemente) |
+| `Esc` | Vollbild/Maximierung verlassen |
+
+Zwei bildschirmfüllende Ansichten: **🗖 Maximieren** zeigt den Player als
+rahmenloses Fenster mit allen Bedienelementen; **⛶ Vollbild** (auch `F`
+oder Doppelklick ins Video) zeigt nur das Bild. `Esc` führt aus beiden
+zurück ins Dock.
 
 ## Programm (EPG) und Timer
 

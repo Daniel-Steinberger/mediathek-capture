@@ -105,6 +105,28 @@ class TestPlayerPanel:
         panel.transport.fullscreen_btn.click()
         assert toggles == [True]
 
+    def test_maximize_button_reaches_panel_signal(self, panel):
+        toggles = []
+        panel.maximize_toggled.connect(lambda: toggles.append(True))
+        panel.transport.maximize_btn.click()
+        assert toggles == [True]
+
+    def test_double_click_on_video_toggles_fullscreen(self, panel):
+        toggles = []
+        panel.fullscreen_toggled.connect(lambda: toggles.append(True))
+        panel.player.double_clicked.emit()
+        assert toggles == [True]
+
+    def test_set_video_only_hides_controls(self, panel):
+        panel.set_video_only(True)
+        assert not panel.transport.isVisibleTo(panel)
+        assert not panel.cut_bar.isVisibleTo(panel)
+        assert not panel.status_line.isVisibleTo(panel)
+        panel.set_video_only(False)
+        assert panel.transport.isVisibleTo(panel)
+        assert panel.cut_bar.isVisibleTo(panel)
+        assert panel.status_line.isVisibleTo(panel)
+
     def test_play_live_upgrades_to_timeshift(self, panel, fake_mpv, gui_services):
         from mediathek_capture.gui.player.modes import PlayerMode
         from mediathek_capture.gui.player.timemap import TimeshiftMapper

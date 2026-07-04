@@ -66,6 +66,7 @@ class MpvWidget(QWidget):
     video_info_changed = Signal(str)  # z.B. '1280x720'
     audio_info_changed = Signal(str)  # z.B. 'aac 48 kHz stereo'
     eof_reached = Signal(bool)
+    double_clicked = Signal()  # Doppelklick ins Video (Vollbild-Toggle, wie mpv)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -170,6 +171,10 @@ class MpvWidget(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         self.setFocus()
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        self.double_clicked.emit()
+        super().mouseDoubleClickEvent(event)
 
     # --- Steuerung ---
 

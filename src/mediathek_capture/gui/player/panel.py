@@ -41,6 +41,7 @@ class PlayerPanel(QWidget):
     """Bündelt MpvWidget, TransportBar und CutBar zum zentralen Player."""
 
     fullscreen_toggled = Signal()
+    maximize_toggled = Signal()
     fullscreen_exit_requested = Signal()
     live_state_changed = Signal(bool)
     recording_started = Signal(str)  # session_id
@@ -86,6 +87,8 @@ class PlayerPanel(QWidget):
         self.cut_bar.programme_end_btn.clicked.connect(self._until_programme_end)
         self.cut_bar.live_edge_btn.clicked.connect(self._goto_live_edge)
         self.transport.fullscreen_toggled.connect(self.fullscreen_toggled)
+        self.transport.maximize_toggled.connect(self.maximize_toggled)
+        self.player.double_clicked.connect(self.fullscreen_toggled)
         self.player.video_info_changed.connect(
             self._on_video_info, Qt.ConnectionType.QueuedConnection
         )
@@ -113,6 +116,11 @@ class PlayerPanel(QWidget):
             sc = QShortcut(QKeySequence(key), self)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(self._guarded(fn))
+
+    def set_video_only(self, on: bool) -> None:
+        """Vollbild: nur das Bild zeigen, alle Bedienelemente ausblenden."""
+        for w in (self.transport, self.cut_bar, self.status_line):
+            w.setVisible(not on)
 
     def _guarded(self, fn: Callable[[], None]) -> Callable[[], None]:
         """Shortcut-Wrapper: nicht feuern, wenn ein Textfeld im Panel tippt."""

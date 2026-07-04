@@ -40,7 +40,9 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   vom ältesten bis zur Live-Kante referenziert; mpv kann damit über den
   gesamten Zeitraum in die Vergangenheit seeken. Neue Option
   `timeshift_hold_back_segments` (Abstand zur Live-Kante, Default 3)
-- GUI: Vollbildmodus für den Player (Knopf ⛶ bzw. Taste F, Esc beendet)
+- GUI: Zwei bildschirmfüllende Player-Ansichten: 🗖 Maximieren (rahmenloses
+  Fenster mit Bedienelementen) und ⛶ Vollbild (nur das Bild; Taste F oder
+  Doppelklick ins Video, Esc beendet beide)
 - GUI: Tastenkürzel im Player nach mpv-Vorbild (Space Pause, Pfeil
   links/rechts 5 s, hoch/runter 60 s, ,/. Frame-Schritte, M stumm,
   9/0 Lautstärke, I/O Marken); sie greifen, sobald der Player den Fokus

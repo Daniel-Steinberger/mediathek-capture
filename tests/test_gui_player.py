@@ -258,6 +258,14 @@ class TestMpvWidget:
         assert w.focusPolicy() == Qt.FocusPolicy.StrongFocus
         w.mousePressEvent(press_at(w, 10))  # darf nicht crashen (setFocus offscreen)
 
+    def test_double_click_emits_signal(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        clicks = []
+        w.double_clicked.connect(lambda: clicks.append(True))
+        w.mouseDoubleClickEvent(press_at(w, 10))
+        assert clicks == [True]
+
 
 class TestModuleImportFallbacks:
     def test_import_without_libmpv_sets_flag(self, monkeypatch):

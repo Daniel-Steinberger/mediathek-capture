@@ -169,9 +169,10 @@ class TimelineWidget(QWidget):
 
 
 class TransportBar(QWidget):
-    """Play/Pause, Frame-Steps, Mute, Vollbild, Zeitanzeige, steuert ein MpvWidget."""
+    """Play/Pause, Frame-Steps, Mute, Maximieren/Vollbild, Zeitanzeige."""
 
     fullscreen_toggled = Signal()
+    maximize_toggled = Signal()
 
     def __init__(self, player: MpvWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -200,9 +201,13 @@ class TransportBar(QWidget):
         self.mute_btn.setFixedWidth(36)
         self.mute_btn.setToolTip('Stummschalten (M)')
         self.mute_btn.clicked.connect(self.player.toggle_mute)
+        self.maximize_btn = QPushButton('🗖')
+        self.maximize_btn.setFixedWidth(36)
+        self.maximize_btn.setToolTip('Player maximieren (rahmenloses Fenster mit Bedienelementen)')
+        self.maximize_btn.clicked.connect(self.maximize_toggled)
         self.fullscreen_btn = QPushButton('⛶')
         self.fullscreen_btn.setFixedWidth(36)
-        self.fullscreen_btn.setToolTip('Vollbild (F), Esc beendet')
+        self.fullscreen_btn.setToolTip('Vollbild, nur Bild (F), Esc beendet')
         self.fullscreen_btn.clicked.connect(self.fullscreen_toggled)
 
         self.time_label = QLabel('0:00:00.000 / 0:00:00.000')
@@ -216,6 +221,7 @@ class TransportBar(QWidget):
             fwd_frame,
             fwd5,
             self.mute_btn,
+            self.maximize_btn,
             self.fullscreen_btn,
         ):
             buttons.addWidget(btn)

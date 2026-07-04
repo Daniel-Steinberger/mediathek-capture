@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent
@@ -62,7 +63,7 @@ class MainWindow(QMainWindow):
         self.player_dock = dock
         _tooltip_float_button(dock)
         dock.topLevelChanged.connect(self._on_dock_floating_changed)
-        self._player_fullscreen = False
+        self._player_view: Literal['maximiert', 'vollbild'] | None = None
         self._fs_window: QWidget | None = None
 
         # Views
@@ -110,9 +111,8 @@ class MainWindow(QMainWindow):
         self.recordings_view.play_requested.connect(self._play_file)
         self.recordings_view.cut_requested.connect(self._open_cut)
         self.player_panel.fullscreen_toggled.connect(self._toggle_player_fullscreen)
-        self.player_panel.fullscreen_exit_requested.connect(
-            lambda: self._set_player_fullscreen(False)
-        )
+        self.player_panel.maximize_toggled.connect(self._toggle_player_maximized)
+        self.player_panel.fullscreen_exit_requested.connect(lambda: self._set_player_view(None))
         self.services.connectivity_changed.connect(self._on_connectivity)
         self.services.timer_event.connect(self._on_timer_event)
         self.services.power_status_changed.connect(self.power_label.setText)
@@ -146,29 +146,43 @@ class MainWindow(QMainWindow):
         self.player_dock.raise_()
         self.player_panel.load_session(session_id)
 
-    # --- Vollbild ---
+    # --- Maximieren / Vollbild ---
 
     def _on_dock_floating_changed(self, floating: bool) -> None:
         _tooltip_float_button(self.player_dock, floating)
 
     def _toggle_player_fullscreen(self) -> None:
-        self._set_player_fullscreen(not self._player_fullscreen)
+        """Vollbild: nur das Bild, keine Bedienelemente (F/Doppelklick/Esc)."""
+        self._set_player_view(None if self._player_view == 'vollbild' else 'vollbild')
 
-    def _set_player_fullscreen(self, on: bool) -> None:
-        """Vollbild über ein eigenes rahmenloses Top-Level-Fenster.
+    def _toggle_player_maximized(self) -> None:
+        """Maximiert: bildschirmfüllendes Fenster mit Bedienelementen."""
+        self._set_player_view(None if self._player_view == 'maximiert' else 'maximiert')
+
+    def _set_player_view(self, mode: Literal['maximiert', 'vollbild'] | None) -> None:
+        """Player-Ansicht über ein eigenes rahmenloses Top-Level-Fenster.
 
         xfwm4 verweigert _NET_WM_STATE_FULLSCREEN für schwebende
         Dock-Fenster, und QDockWidget verwaltet seine Window-Flags intern
         (direkte Flag-Manipulation ist unzuverlässig). Deshalb wandert das
-        PlayerPanel fürs Vollbild in ein rahmenloses Fenster in
-        Bildschirmgröße und danach zurück ins Dock; Qt erhält dabei das
-        native mpv-Fenster (wie beim Floating des Docks).
+        PlayerPanel in ein rahmenloses Fenster in Bildschirmgröße und
+        danach zurück ins Dock; Qt erhält dabei das native mpv-Fenster
+        (wie beim Floating des Docks). 'vollbild' blendet zusätzlich alle
+        Bedienelemente aus.
         """
-        if on == self._player_fullscreen:
+        if mode == self._player_view:
             return
-        self._player_fullscreen = on
+        prev, self._player_view = self._player_view, mode
         dock = self.player_dock
-        if on:
+        self.player_panel.set_video_only(mode == 'vollbild')
+        if mode is None:
+            dock.setWidget(self.player_panel)
+            dock.show()
+            assert self._fs_window is not None  # Invariante: beim Eintritt gesetzt
+            self._fs_window.close()
+            self._fs_window = None
+            return
+        if prev is None:
             fs = QWidget(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
             fs.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             layout = QVBoxLayout(fs)
@@ -179,12 +193,6 @@ class MainWindow(QMainWindow):
             fs.raise_()
             self._fs_window = fs
             dock.hide()
-        else:
-            dock.setWidget(self.player_panel)
-            dock.show()
-            assert self._fs_window is not None  # Invariante: beim Eintritt gesetzt
-            self._fs_window.close()
-            self._fs_window = None
 
     # --- Status ---
 
