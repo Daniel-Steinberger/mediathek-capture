@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
@@ -178,7 +180,13 @@ class TransportBar(QWidget):
         super().__init__(parent)
         self.player = player
         self.timeline = TimelineWidget()
-        self.timeline.seek_requested.connect(self.player.seek)
+        # Umleitbar: im Timeshift-Modus fängt das PlayerPanel Seeks ab
+        # (Wechsel Live-URL <-> Timeshift-Playlist)
+        self.seek_handler: Callable[[float], None] = self.player.seek
+        self.timeline.seek_requested.connect(lambda t: self.seek_handler(t))
+        # Anzeige-Versatz: läuft unter dem Timeshift noch die Live-URL,
+        # entspricht mpv-Position 0 nicht dem Timeline-Anfang
+        self.position_offset = 0.0
 
         self.play_btn = QPushButton('⏯')
         self.play_btn.setFixedWidth(40)
@@ -241,8 +249,9 @@ class TransportBar(QWidget):
         self.player.duration_changed.connect(self._on_duration, Qt.ConnectionType.QueuedConnection)
 
     def _on_position(self, pos: float) -> None:
-        self.timeline.set_position(pos)
-        self.time_label.setText(f'{fmt_time(pos)} / {fmt_time(self._duration)}')
+        shown = pos + self.position_offset
+        self.timeline.set_position(shown)
+        self.time_label.setText(f'{fmt_time(shown)} / {fmt_time(self._duration)}')
 
     def _on_duration(self, dur: float) -> None:
         self._duration = max(dur, self.min_duration)

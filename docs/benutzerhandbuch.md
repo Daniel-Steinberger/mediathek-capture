@@ -55,18 +55,20 @@ die GUI lädt sie beim Start automatisch.
 
 Sender in der Liste doppelklicken (oder „▶ Livestream"), der Stream läuft
 im eingebetteten Player. Im Hintergrund prüft das Programm per
-Rückwärts-Probing, wie weit die Segmente auf dem CDN zurückreichen, und
-schaltet dann auf **Timeshift** um: die Zeitleiste umfasst jetzt den ganzen
-verfügbaren Zeitraum (oft viele Stunden, siehe
-[Erkenntnisse](erkenntnisse.md#wie-weit-reichen-die-cdns-zurück)) und man
-kann frei in die Vergangenheit seeken. Dabei wird nichts heruntergeladen,
+Rückwärts-Probing, wie weit die Segmente auf dem CDN zurückreichen; sobald
+**Timeshift bereit** ist, umfasst die Zeitleiste den ganzen verfügbaren
+Zeitraum (oft viele Stunden, siehe
+[Erkenntnisse](erkenntnisse.md#wie-weit-reichen-die-cdns-zurück)). Der
+Livestream läuft dabei ununterbrochen weiter; erst ein Klick in die
+Zeitleiste spult in die Vergangenheit. Dabei wird nichts heruntergeladen,
 mpv spielt direkt vom CDN. Orientierung:
 
 - Der **Hover-Tooltip** auf der Zeitleiste zeigt die tatsächliche
   Ausstrahlungszeit (und die laufende Sendung) unter dem Mauszeiger.
 - Der **EPG-Streifen** unter der Leiste zeigt die Sendungen im Zeitraum.
 - **Grün hinterlegte** Bereiche sind bereits als Aufnahme auf der Platte.
-- „⇥ Live" springt zurück an die Live-Kante.
+- „⇥ Live" (oder ein Klick ans Ende der Zeitleiste) wechselt zurück zum
+  echten Livestream.
 
 **Aufnehmen aus dem Player**: Qualität und Tonspur wählen, optional
 „Aufzeichnen bis" setzen („+30 min" oder „Sendungsende" aus dem EPG),

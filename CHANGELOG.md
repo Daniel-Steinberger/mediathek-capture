@@ -75,6 +75,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   ffmpeg-Mini-Clips, pytest-qt offscreen mit Fake-mpv
 
 ### Fixed
+- GUI: Der Livestream fror kurz ein, sobald der Timeshift bereit war
+  (automatischer Wechsel auf die große Timeshift-Playlist). Die Wiedergabe
+  bleibt jetzt ununterbrochen auf dem Livestream; erst ein Seek in die
+  Vergangenheit wechselt auf die Timeshift-Playlist, "⇥ Live" wechselt
+  zurück zum echten Livestream
 - GUI: Der Vollbildmodus des Players zeigte das Bild nicht bildschirmfüllend
   (xfwm4 verweigert Vollbild für schwebende Dock-Fenster). Das Player-Panel
   wandert jetzt fürs Vollbild in ein eigenes rahmenloses Fenster in

@@ -138,17 +138,17 @@ class TestPlayerPanel:
         panel.play_live(zdf_channel())
 
         backend = fake_mpv.instances[0]
-        # erst die Live-URL, dann (Timeshift fertig) die lokale Playlist
-        assert backend.played[0] == zdf_channel().master_url
-        assert backend.played[-1].endswith('.m3u8') and 'timeshift' in backend.played[-1]
-        assert backend.start != 'none'  # Einstieg nahe der Live-Kante
+        # Der Livestream läuft ungestört weiter, kein automatischer Wechsel
+        assert backend.played == [zdf_channel().master_url]
         assert panel.mode is PlayerMode.TIMESHIFT
+        assert not panel._timeshift_playing
+        assert panel.transport.position_offset > 0  # Playhead an der Live-Kante
         assert states == [True]  # LIVE -> TIMESHIFT bleibt "läuft"
         assert panel.cut_bar.live_row.isVisibleTo(panel)
         assert not panel.cut_bar.export_row.isVisibleTo(panel)
         assert isinstance(panel.transport.timeline.mapper, TimeshiftMapper)
         assert panel._refresh_timer.isActive()
-        assert 'Timeshift aktiv' in panel.cut_bar.status.text()
+        assert 'Timeshift bereit' in panel.cut_bar.status.text()
         # Audio-Combo wurde aus der Master-Playlist (FakeCdn: Deutsch/de) befüllt
         labels = [
             panel.cut_bar.audio_box.itemText(i) for i in range(panel.cut_bar.audio_box.count())
@@ -159,7 +159,48 @@ class TestPlayerPanel:
         assert panel.mode is PlayerMode.IDLE
         assert states == [True, False]
         assert not panel._refresh_timer.isActive()
+        assert panel.transport.position_offset == 0.0
         assert 'stop' in backend.commands
+
+    def test_timeline_seek_switches_to_timeshift_playlist(self, panel, fake_mpv):
+        panel.play_live(zdf_channel())
+        backend = fake_mpv.instances[0]
+        source = panel._timeshift
+        assert source is not None
+
+        # Seek in die Vergangenheit wechselt auf die Timeshift-Playlist
+        panel.transport.timeline.seek_requested.emit(42.0)
+        assert panel._timeshift_playing
+        assert backend.played[-1].endswith('.m3u8') and 'timeshift' in backend.played[-1]
+        assert backend.start == '42.000'
+        assert panel.transport.position_offset == 0.0
+
+        # weiterer Seek in der Playlist ist ein normaler mpv-Seek
+        panel.transport.timeline.seek_requested.emit(50.0)
+        assert (50.0, 'absolute') in backend.seeks
+
+        # Seek an die Live-Kante wechselt zurück zum echten Livestream
+        panel.transport.timeline.seek_requested.emit(source.duration_s - 5)
+        assert not panel._timeshift_playing
+        assert backend.played[-1] == zdf_channel().master_url
+
+    def test_timeline_seek_near_live_stays_live(self, panel, fake_mpv):
+        panel.play_live(zdf_channel())
+        backend = fake_mpv.instances[0]
+        source = panel._timeshift
+        assert source is not None
+        plays_before = len(backend.played)
+        panel.transport.timeline.seek_requested.emit(source.duration_s - 5)
+        assert len(backend.played) == plays_before  # läuft bereits live -> no-op
+        assert not panel._timeshift_playing
+
+    def test_marks_use_timeline_coordinates_with_offset(self, panel, fake_mpv):
+        panel.play_live(zdf_channel())
+        backend = fake_mpv.instances[0]
+        backend.time_pos = 10.0
+        offset = panel.transport.position_offset
+        panel.set_in()
+        assert panel.mark_in == 10.0 + offset  # Timeline- statt mpv-Koordinaten
 
     def test_timeshift_unavailable_falls_back_to_live(self, panel, fake_mpv, monkeypatch):
         from mediathek_capture.gui.player.modes import PlayerMode
@@ -203,19 +244,32 @@ class TestPlayerPanel:
         assert panel._timeshift.duration_s == old_duration + 5 * 4
         assert panel.transport.min_duration == panel._timeshift.duration_s
 
+    def test_refresh_while_playing_playlist_keeps_offset(self, panel, gui_services):
+        import asyncio
+
+        panel.play_live(zdf_channel())
+        panel.transport.timeline.seek_requested.emit(42.0)  # auf die Playlist wechseln
+        assert panel._timeshift_playing
+        assert panel.transport.position_offset == 0.0
+        gui_services.cdn.advance(2)
+        asyncio.run(panel._refresh_timeshift())
+        assert panel.transport.position_offset == 0.0  # kein Neu-Ankern nötig
+
     def test_refresh_without_source_is_noop(self, panel):
         import asyncio
 
         asyncio.run(panel._refresh_timeshift())  # kein Timeshift aktiv -> no-op
 
-    def test_goto_live_edge_replays_near_end(self, panel, fake_mpv):
+    def test_goto_live_edge_returns_to_live_stream(self, panel, fake_mpv):
         panel._goto_live_edge()  # ohne Timeshift -> no-op
         panel.play_live(zdf_channel())
         backend = fake_mpv.instances[0]
-        plays_before = len(backend.played)
+        panel.transport.timeline.seek_requested.emit(42.0)  # in die Vergangenheit
+        assert panel._timeshift_playing
         panel.cut_bar.live_edge_btn.click()
-        assert len(backend.played) == plays_before + 1
-        assert backend.start != 'none'
+        assert not panel._timeshift_playing
+        assert backend.played[-1] == zdf_channel().master_url
+        assert panel.transport.position_offset > 0
 
     def test_epg_blocks_and_programme_end(self, panel, gui_services, monkeypatch):
         from datetime import datetime, timedelta
@@ -257,7 +311,7 @@ class TestPlayerPanel:
         monkeypatch.setattr(gui_services.epg_cache, 'get_day', failing_get_day)
         panel.play_live(zdf_channel())
         assert panel._epg_entries == []
-        assert 'Timeshift aktiv' in panel.cut_bar.status.text()
+        assert 'Timeshift bereit' in panel.cut_bar.status.text()
 
     def test_mark_without_mapper_falls_back_to_now(self, panel):
         from datetime import datetime

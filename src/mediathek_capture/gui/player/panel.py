@@ -58,6 +58,7 @@ class PlayerPanel(QWidget):
         self.preview_path: Path | None = None
         self._live_channel: Channel | None = None
         self._timeshift: TimeshiftSource | None = None
+        self._timeshift_playing = False  # False: Live-URL läuft, Playlist nur bei Bedarf
         self._epg_entries: list[EpgEntry] = []
         self._video_info = ''
         self._audio_info = ''
@@ -197,11 +198,14 @@ class PlayerPanel(QWidget):
         self.preview_path = None
         self._live_channel = None
         self._timeshift = None
+        self._timeshift_playing = False
         self._epg_entries = []
         self._refresh_timer.stop()
         self.marks.clear()
         self.marks.set_keyframes([])
         self.transport.min_duration = 0.0
+        self.transport.position_offset = 0.0
+        self.transport.seek_handler = self.player.seek
         self.transport.timeline.set_keyframes([])
         self.transport.timeline.set_mapper(NoMapper())
         self.transport.timeline.set_downloaded_ranges([])
@@ -254,15 +258,19 @@ class PlayerPanel(QWidget):
         current = self._live_channel
         if current is None or current.id != channel.id:
             return  # inzwischen gestoppt oder anderer Sender
+        # Der Livestream läuft ungestört weiter; erst ein Seek in die
+        # Vergangenheit wechselt auf die Timeshift-Playlist (mpv braucht
+        # zum Öffnen der riesigen Playlist mehrere Sekunden).
         self._timeshift = source
+        self._timeshift_playing = False
         self._set_mode(PlayerMode.TIMESHIFT)
-        self.player.play(
-            str(source.playlist_path), start_s=max(0.0, source.duration_s - LIVE_EDGE_BACKOFF_S)
-        )
         self._apply_timeshift_timeline()
+        self._anchor_live_position()
+        self.transport.seek_handler = self._seek_timeshift
         self._refresh_timer.start()
         self.cut_bar.status.setText(
-            f'Timeshift aktiv: {source.lookback_s / 3600:.1f} h Rückschau möglich'
+            f'Timeshift bereit: {source.lookback_s / 3600:.1f} h Rückschau, '
+            'zum Zurückspulen in die Zeitleiste klicken'
         )
         await self._load_epg(source)
 
@@ -270,6 +278,33 @@ class PlayerPanel(QWidget):
         self.cut_bar.status.setText(
             f'Timeshift nicht verfügbar ({msg}), Live-Wiedergabe ohne Rückspulen.'
         )
+
+    def _anchor_live_position(self) -> None:
+        """Anzeige-Versatz: mpv-Position der Live-URL auf die Timeline mappen.
+
+        Beide Uhren laufen synchron (1 s/s), der Versatz ist also konstant
+        und wird beim Refresh nachjustiert.
+        """
+        source = self._timeshift
+        assert source is not None
+        now = datetime.now().astimezone()
+        self.transport.position_offset = source.pos_for(now) - self.player.position_s
+
+    def _seek_timeshift(self, t: float) -> None:
+        """Timeline-Seek im Timeshift: bei Bedarf die Wiedergabequelle wechseln."""
+        source = self._timeshift
+        assert source is not None  # Handler ist nur im Timeshift-Modus gesetzt
+        near_live = t >= source.duration_s - 3 * LIVE_EDGE_BACKOFF_S
+        if self._timeshift_playing:
+            if near_live:
+                self._goto_live_edge()  # zurück zum echten Livestream
+            else:
+                self.player.seek(t)
+        elif not near_live:
+            self._timeshift_playing = True
+            self.transport.position_offset = 0.0
+            self.player.play(str(source.playlist_path), start_s=t)
+        # near_live ohne Timeshift-Wiedergabe: es läuft bereits live, nichts zu tun
 
     def _apply_timeshift_timeline(self) -> None:
         source = self._timeshift
@@ -310,14 +345,17 @@ class PlayerPanel(QWidget):
             self.services.client, self.services.monitor, self.services.cfg, source
         )
         self._apply_timeshift_timeline()
+        if not self._timeshift_playing:
+            self._anchor_live_position()
 
     def _goto_live_edge(self) -> None:
-        source = self._timeshift
-        if source is None:
+        """Zurück an die Live-Kante: wieder den echten Livestream abspielen."""
+        channel = self._live_channel
+        if channel is None or self._timeshift is None:
             return
-        self.player.play(
-            str(source.playlist_path), start_s=max(0.0, source.duration_s - LIVE_EDGE_BACKOFF_S)
-        )
+        self._timeshift_playing = False
+        self.player.play(channel.master_url)
+        self._anchor_live_position()
 
     def _until_programme_end(self) -> None:
         now = datetime.now().astimezone()
@@ -362,17 +400,21 @@ class PlayerPanel(QWidget):
 
     # --- Marker ---
 
+    def _current_pos(self) -> float:
+        """Aktuelle Position in Timeline-Koordinaten (inkl. Live-Versatz)."""
+        return self.player.position_s + self.transport.position_offset
+
     def set_in(self) -> None:
-        self.marks.set_in(self.player.position_s)
+        self.marks.set_in(self._current_pos())
         self._update_labels()
 
     def set_out(self) -> None:
-        self.marks.set_out(self.player.position_s)
+        self.marks.set_out(self._current_pos())
         self._update_labels()
 
     def _goto(self, t: float | None) -> None:
         if t is not None:
-            self.player.seek(t)
+            self.transport.seek_handler(t)
 
     def _update_labels(self) -> None:
         self.cut_bar.in_label.setText(
