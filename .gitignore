@@ -12,3 +12,6 @@ wheels/
 # Projekt-Anweisungen (nicht einchecken)
 CLAUDE.md
 
+
+# Coverage-Datenbank (pytest-cov)
+.coverage
