@@ -112,10 +112,9 @@ class TestChannelsView:
     def test_selection_signals(self, qtbot):
         view = ChannelsView()
         qtbot.addWidget(view)
-        selected, previews, records = [], [], []
+        selected, previews = [], []
         view.channel_selected.connect(selected.append)
         view.preview_requested.connect(previews.append)
-        view.record_requested.connect(lambda ch, q: records.append((ch.id, q)))
 
         select_channel(view, 'zdf')
         assert selected[-1].id == 'zdf'
@@ -125,28 +124,30 @@ class TestChannelsView:
         view._on_double_click(view.list.currentItem())
         assert len(previews) == 2
 
-        view.quality_box.setCurrentText('720p')
-        view._emit_record()
-        assert records[-1] == ('zdf', '720p')
+    def test_live_button_toggles_text(self, qtbot):
+        view = ChannelsView()
+        qtbot.addWidget(view)
+        assert view.live_btn.text() == '\u25b6 Livestream'
+        view.set_live_running(True)
+        assert 'stoppen' in view.live_btn.text()
+        view.set_live_running(False)
+        assert view.live_btn.text() == '\u25b6 Livestream'
 
     def test_no_stream_channels_do_not_emit(self, qtbot):
         view = ChannelsView()
         qtbot.addWidget(view)
-        previews, records = [], []
+        previews = []
         view.preview_requested.connect(previews.append)
-        view.record_requested.connect(lambda *a: records.append(a))
         select_channel(view, 'srf1')  # kein Livestream
         view._emit_preview()
-        view._emit_record()
         view._on_double_click(view.list.currentItem())
-        assert previews == [] and records == []
+        assert previews == []
 
     def test_actions_without_selection(self, qtbot):
         view = ChannelsView()
         qtbot.addWidget(view)
         assert view.selected_channel() is None
         view._emit_preview()
-        view._emit_record()
 
 
 class TestEpgView:

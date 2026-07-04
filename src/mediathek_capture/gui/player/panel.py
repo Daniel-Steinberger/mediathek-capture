@@ -8,6 +8,7 @@ plans/2026-07-04-player-livestream-timeshift.md).
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -17,10 +18,13 @@ from PySide6.QtWidgets import QLabel, QLineEdit, QVBoxLayout, QWidget
 from ...ffmpeg.concat import build_preview
 from ...ffmpeg.cut import keyframe_cut, smart_cut
 from ...ffmpeg.runner import FfmpegError, keyframe_times
+from ...hls.playlist import load_master
+from ...models import Channel
 from ..services import AppServices, run_bg
 from .controls import TransportBar, fmt_time
 from .cut_bar import CutBar
 from .marks import MarksController
+from .modes import PlayerMode
 from .mpv_widget import MpvWidget
 
 
@@ -29,6 +33,8 @@ class PlayerPanel(QWidget):
 
     fullscreen_toggled = Signal()
     fullscreen_exit_requested = Signal()
+    live_state_changed = Signal(bool)
+    recording_started = Signal(str)  # session_id
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -37,8 +43,10 @@ class PlayerPanel(QWidget):
         self.transport = TransportBar(self.player)
         self.cut_bar = CutBar()
         self.marks = MarksController(self)
+        self.mode = PlayerMode.IDLE
         self.session_id: str | None = None
         self.preview_path: Path | None = None
+        self._live_channel: Channel | None = None
         self._video_info = ''
         self._audio_info = ''
 
@@ -57,6 +65,8 @@ class PlayerPanel(QWidget):
         self.cut_bar.goto_in_btn.clicked.connect(lambda: self._goto(self.marks.mark_in))
         self.cut_bar.goto_out_btn.clicked.connect(lambda: self._goto(self.marks.mark_out))
         self.cut_bar.export_btn.clicked.connect(self._export)
+        self.cut_bar.record_btn.clicked.connect(self._record_live)
+        self.cut_bar.audio_box.currentIndexChanged.connect(self._on_audio_selected)
         self.transport.fullscreen_toggled.connect(self.fullscreen_toggled)
         self.player.video_info_changed.connect(
             self._on_video_info, Qt.ConnectionType.QueuedConnection
@@ -136,22 +146,59 @@ class PlayerPanel(QWidget):
     def keyframes(self, times: list[float]) -> None:
         self.marks.set_keyframes(times)
 
-    # --- Wiedergabe ---
+    # --- Modus ---
 
-    def play_file(self, path: str) -> None:
-        """Einfache Datei-Wiedergabe ohne Schnitt-Kontext."""
+    def _set_mode(self, mode: PlayerMode) -> None:
+        was_live = self.mode is PlayerMode.LIVE
+        self.mode = mode
+        self.cut_bar.set_mode(mode)
+        if was_live != (mode is PlayerMode.LIVE):
+            self.live_state_changed.emit(mode is PlayerMode.LIVE)
+
+    def _reset_playback_context(self) -> None:
         self.session_id = None
         self.preview_path = None
+        self._live_channel = None
         self.marks.clear()
         self.marks.set_keyframes([])
         self.transport.timeline.set_keyframes([])
         self._update_labels()
+
+    # --- Wiedergabe ---
+
+    def play_file(self, path: str) -> None:
+        """Einfache Datei-Wiedergabe ohne Schnitt-Kontext."""
+        self._reset_playback_context()
+        self._set_mode(PlayerMode.FILE)
         self.player.play(path)
 
+    def play_live(self, channel: Channel) -> None:
+        """Livestream eines Senders abspielen; Tonspuren werden nachgeladen."""
+        self._reset_playback_context()
+        self._live_channel = channel
+        self.cut_bar.info.setText(f'<b>{channel.name}</b>, Livestream')
+        self.cut_bar.status.setText('')
+        self._set_mode(PlayerMode.LIVE)
+        self.player.play(channel.master_url)
+        run_bg(self._load_audio_options(channel), self.cut_bar.status.setText)
+
+    def stop_live(self) -> None:
+        self.player.stop()
+        self._live_channel = None
+        self.cut_bar.info.setText("Keine Aufnahme geladen, in 'Aufnahmen' auf ✂ Schneiden klicken.")
+        self._set_mode(PlayerMode.IDLE)
+
+    async def _load_audio_options(self, channel: Channel) -> None:
+        master = await load_master(self.services.client, self.services.monitor, channel.master_url)
+        self.cut_bar.set_audio_options(master.audios)
+
+    def _on_audio_selected(self, _index: int) -> None:
+        self.player.set_audio_language(self.cut_bar.audio_box.currentData())
+
     def load_session(self, session_id: str) -> None:
+        self._reset_playback_context()
         self.session_id = session_id
-        self.marks.clear()
-        self._update_labels()
+        self._set_mode(PlayerMode.SESSION)
         session = self.services.store.load(session_id)
         self.cut_bar.info.setText(f'<b>{session.title}</b>, baue Vorschau ...')
         self.cut_bar.status.setText('')
@@ -192,6 +239,44 @@ class PlayerPanel(QWidget):
         )
         self.transport.timeline.set_marks(self.mark_in, self.mark_out)
         self.cut_bar.snap_label.setText(self.marks.snap_text())
+
+    # --- Aufnahme aus dem Player (Livestream) ---
+
+    def _recording_start_time(self) -> datetime:
+        """Aufnahmestart; ohne Zeit-Mapper (reiner Live-Modus) zählt 'jetzt'."""
+        return datetime.now().astimezone()
+
+    def _record_live(self) -> None:
+        channel = self._live_channel
+        if channel is None:
+            self.cut_bar.status.setText('Kein Livestream aktiv.')
+            return
+        start = self._recording_start_time()
+        end = self.cut_bar.until_datetime()
+        if end is not None and end <= start:
+            self.cut_bar.status.setText('Endzeit muss nach dem Startpunkt liegen.')
+            return
+        quality = self.cut_bar.quality_box.currentText()
+        audio_language = self.cut_bar.audio_box.currentData()
+        self.cut_bar.status.setText(f'Starte Aufnahme: {channel.name} ({quality})')
+        run_bg(
+            self._start_recording(channel, start, end, quality, audio_language),
+            self.cut_bar.status.setText,
+        )
+
+    async def _start_recording(
+        self,
+        channel: Channel,
+        start: datetime,
+        end: datetime | None,
+        quality: str,
+        audio_language: str | None,
+    ) -> None:
+        session = await self.services.start_past_recording(
+            channel, start=start, end=end, quality=quality, audio_language=audio_language
+        )
+        self.cut_bar.status.setText(f'Aufnahme läuft: {session.id}')
+        self.recording_started.emit(session.id)
 
     # --- Export ---
 

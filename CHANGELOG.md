@@ -7,6 +7,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Aufnahme direkt aus dem Player. Der Aufnahmeknopf sitzt jetzt in der
+  Player-Steuerung (mit Qualitäts- UND Tonspurwahl) statt in der
+  Senderliste; "Aufzeichnen bis" beendet eine Live-Aufnahme zum gewählten
+  Zeitpunkt (Schnellknopf "+30 min")
+- GUI: Der Vorschau-Knopf heißt jetzt "Livestream" und wechselt bei
+  laufender Wiedergabe zu "⏹ Livestream stoppen"
 - Aufnahme mit Startpunkt in der Vergangenheit: `mcap record-past <sender>
   --from ... --to ...` lädt bereits gesendetes Material rückwirkend über
   das Namensschema (per Probing auf das älteste verfügbare Segment

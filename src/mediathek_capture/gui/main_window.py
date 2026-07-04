@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..models import Channel
+from .player.modes import PlayerMode
 from .player.panel import PlayerPanel
 from .services import AppServices, run_bg
 from .views.channels_view import ChannelsView
@@ -99,9 +100,10 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.online_label)
 
         # Verdrahtung
-        self.channels_view.preview_requested.connect(self._preview_channel)
-        self.channels_view.record_requested.connect(self._record_channel)
+        self.channels_view.preview_requested.connect(self._toggle_live)
         self.channels_view.channel_selected.connect(self.epg_view.set_channel)
+        self.player_panel.live_state_changed.connect(self.channels_view.set_live_running)
+        self.player_panel.recording_started.connect(self._on_recording_started)
         self.epg_view.timer_created.connect(self.timers_view.refresh)
         self.search_view.timer_created.connect(self.timers_view.refresh)
         self.recordings_view.play_requested.connect(self._play_file)
@@ -119,24 +121,19 @@ class MainWindow(QMainWindow):
 
     # --- Aktionen ---
 
-    def _preview_channel(self, channel: Channel) -> None:
+    def _toggle_live(self, channel: Channel) -> None:
         if not self.player.available:
             self.statusBar().showMessage('libmpv fehlt, Vorschau nicht möglich', 5000)
             return
-        self.statusBar().showMessage(f'Live-Vorschau: {channel.name}', 3000)
-        self.transport.timeline.set_keyframes([])
-        self.transport.timeline.set_marks(None, None)
-        self.player.play(channel.master_url)
+        if self.player_panel.mode is PlayerMode.LIVE:
+            self.player_panel.stop_live()
+            return
+        self.statusBar().showMessage(f'Livestream: {channel.name}', 3000)
+        self.player_panel.play_live(channel)
 
-    def _record_channel(self, channel: Channel, quality: str) -> None:
-        self.statusBar().showMessage(f'Starte Aufnahme: {channel.name} ({quality})', 5000)
-
-        async def _start() -> None:
-            await self.services.start_recording(channel, quality)
-            self.recordings_view.refresh()
-            self.tabs.setCurrentWidget(self.recordings_view)
-
-        run_bg(_start(), lambda msg: self.statusBar().showMessage(msg, 8000))
+    def _on_recording_started(self, _session_id: str) -> None:
+        self.recordings_view.refresh()
+        self.tabs.setCurrentWidget(self.recordings_view)
 
     def _play_file(self, path: str) -> None:
         if not self.player.available:

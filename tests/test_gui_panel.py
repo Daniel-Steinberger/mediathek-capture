@@ -105,6 +105,83 @@ class TestPlayerPanel:
         panel.transport.fullscreen_btn.click()
         assert toggles == [True]
 
+    def test_play_live_populates_audio_and_mode(self, panel, fake_mpv, gui_services):
+        from mediathek_capture.gui.player.modes import PlayerMode
+
+        states = []
+        panel.live_state_changed.connect(states.append)
+        panel.play_live(zdf_channel())
+        assert panel.mode is PlayerMode.LIVE
+        assert states == [True]
+        assert fake_mpv.instances[0].played[-1] == zdf_channel().master_url
+        assert panel.cut_bar.live_row.isVisibleTo(panel)
+        assert not panel.cut_bar.export_row.isVisibleTo(panel)
+        # Audio-Combo wurde aus der Master-Playlist (FakeCdn: Deutsch/de) befüllt
+        labels = [
+            panel.cut_bar.audio_box.itemText(i) for i in range(panel.cut_bar.audio_box.count())
+        ]
+        assert any('de' in text for text in labels)
+
+        panel.stop_live()
+        assert panel.mode is PlayerMode.IDLE
+        assert states == [True, False]
+        assert 'stop' in fake_mpv.instances[0].commands
+
+    def test_audio_selection_reaches_player(self, panel, fake_mpv):
+        from mediathek_capture.models import Rendition
+
+        panel.cut_bar.set_audio_options([Rendition(kind='audio', language='de', playlist_url='a')])
+        panel.cut_bar.audio_box.setCurrentIndex(1)
+        assert fake_mpv.instances[0].alang == 'de'
+
+    def test_record_live_creates_recording(self, panel, monkeypatch):
+        from datetime import datetime, timedelta
+        from types import SimpleNamespace
+
+        calls = {}
+
+        async def fake_start(channel, start, end=None, quality='best', audio_language=None):
+            calls.update(
+                channel=channel.id, start=start, end=end, quality=quality, audio=audio_language
+            )
+            return SimpleNamespace(id='S1')
+
+        monkeypatch.setattr(panel.services, 'start_past_recording', fake_start)
+        started = []
+        panel.recording_started.connect(started.append)
+
+        panel.play_live(zdf_channel())
+        panel.cut_bar.quality_box.setCurrentText('720p')
+        panel.cut_bar.plus30_btn.click()
+        panel._record_live()
+
+        assert calls['channel'] == 'zdf' and calls['quality'] == '720p'
+        assert calls['end'] is not None
+        delta = calls['end'] - datetime.now().astimezone()
+        assert timedelta(minutes=28) < delta < timedelta(minutes=31)
+        assert started == ['S1']
+        assert 'Aufnahme läuft' in panel.cut_bar.status.text()
+
+    def test_record_live_validates_end_time(self, panel, monkeypatch):
+        from datetime import datetime, timedelta
+
+        panel.play_live(zdf_channel())
+        panel.cut_bar.until_check.setChecked(True)
+        from mediathek_capture.gui.player.cut_bar import _to_qdatetime
+
+        panel.cut_bar.until_edit.setDateTime(
+            _to_qdatetime(datetime.now().astimezone() - timedelta(hours=1))
+        )
+        panel._record_live()
+        assert 'Endzeit muss nach dem Startpunkt liegen.' in panel.cut_bar.status.text()
+
+    def test_record_live_without_stream(self, panel):
+        panel._record_live()
+        assert 'Kein Livestream aktiv.' in panel.cut_bar.status.text()
+
+    def test_until_datetime_none_when_unchecked(self, panel):
+        assert panel.cut_bar.until_datetime() is None
+
     def test_status_line_combines_video_and_audio(self, panel, qtbot):
         panel.player.video_info_changed.emit('1280x720')
         qtbot.waitUntil(lambda: panel.status_line.text() == '1280x720', timeout=1000)

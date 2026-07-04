@@ -64,31 +64,21 @@ class TestMainWindow:
         assert window.power_label.text() == '⏻ wachgehalten (1 Grund)'
         assert 'systemd' in window.power_label.toolTip()
 
-    def test_preview_channel(self, window, fake_mpv):
-        window._preview_channel(zdf_channel())
+    def test_toggle_live_starts_and_stops(self, window, fake_mpv):
+        window._toggle_live(zdf_channel())
         assert fake_mpv.instances[0].played[-1] == zdf_channel().master_url
+        assert 'stoppen' in window.channels_view.live_btn.text()
+        window._toggle_live(zdf_channel())  # zweiter Klick stoppt
+        assert 'stop' in fake_mpv.instances[0].commands
+        assert window.channels_view.live_btn.text() == '▶ Livestream'
 
-    def test_preview_without_mpv(self, window):
+    def test_toggle_live_without_mpv(self, window):
         window.player.mpv = None
-        window._preview_channel(zdf_channel())  # nur Statusmeldung
+        window._toggle_live(zdf_channel())  # nur Statusmeldung
 
-    def test_record_channel(self, window, gui_services, monkeypatch):
-        started = []
-
-        async def fake_start(channel, quality='best', **kw):
-            started.append((channel.id, quality))
-
-        monkeypatch.setattr(gui_services, 'start_recording', fake_start)
-        window._record_channel(zdf_channel(), '720p')
-        assert started == [('zdf', '720p')]
+    def test_recording_started_switches_tab(self, window):
+        window.player_panel.recording_started.emit('s-1')
         assert window.tabs.currentWidget() is window.recordings_view
-
-    def test_record_channel_error_shown(self, window, gui_services, monkeypatch):
-        async def failing(channel, quality='best', **kw):
-            raise RuntimeError('kaputt')
-
-        monkeypatch.setattr(gui_services, 'start_recording', failing)
-        window._record_channel(zdf_channel(), 'best')  # Fehler landet in Statusbar
 
     def test_play_file(self, window, fake_mpv, tmp_path):
         window._play_file(str(tmp_path / 'x.mkv'))
