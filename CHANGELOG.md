@@ -13,6 +13,13 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   ffmpeg-Mini-Clips, pytest-qt offscreen mit Fake-mpv
 
 ### Fixed
+- GUI stürzte beim Start mit `mcap gui` reproduzierbar mit SIGSEGV ab
+  (im mpv-Player-Widget), sobald das System-Locale ein anderes
+  Dezimaltrennzeichen als `C` nutzt (z.B. `en_US.UTF-8`, `de_DE.UTF-8`).
+  Ursache: Qt setzt bei der `QApplication`-Erzeugung `LC_ALL` neu und
+  überschreibt damit das zuvor gesetzte `LC_NUMERIC=C`; libmpv segfaultet
+  dann beim locale-abhängigen Parsen seiner Options-Strings. `LC_NUMERIC=C`
+  wird jetzt unmittelbar vor der `mpv.MPV()`-Konstruktion erneut erzwungen
 - Smart-Cut scheiterte bei Streams mit Profil "Constrained Baseline" oder
   "High 4:2:2" (ungültiger libx264-Profilname); Profile werden jetzt
   normalisiert und unbekannte übersprungen

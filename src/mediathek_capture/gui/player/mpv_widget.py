@@ -82,6 +82,13 @@ class MpvWidget(QWidget):
             layout.addWidget(hint)
             return
 
+        # Qt setzt bei der QApplication-Erzeugung LC_ALL neu (setlocale(LC_ALL,
+        # "")) und stellt damit LC_NUMERIC aus der Umgebung wieder her, obwohl
+        # es beim Import (Zeile oben) und in _prepare_environment() auf C stand.
+        # libmpv 2.2 parst seine Options-Strings mit locale-abhaengigem strtod
+        # und segfaultet bei LC_NUMERIC != C, deshalb hier unmittelbar vor der
+        # mpv.MPV()-Konstruktion erneut erzwingen.
+        locale.setlocale(locale.LC_NUMERIC, 'C')
         self.mpv = mpv.MPV(
             wid=str(int(self.winId())),
             vo='gpu',

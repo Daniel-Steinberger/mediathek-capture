@@ -96,6 +96,36 @@ class TestMpvWidget:
         assert backend.terminated
         w.close_player()  # zweiter Aufruf ist harmlos
 
+    def test_forces_c_numeric_locale_before_mpv_init(self, qtbot, fake_mpv, monkeypatch):
+        """Qt setzt LC_NUMERIC bei QApplication-Erzeugung auf die Umgebung
+        zurueck; libmpv 2.2 segfaultet dann beim Parsen der Options-Strings.
+        Das Widget muss LC_NUMERIC=C unmittelbar vor mpv.MPV() erzwingen."""
+        import locale
+
+        events = []
+        real_setlocale = locale.setlocale
+
+        def spy(category, *args):
+            if args:
+                events.append(('setlocale', category, args[0]))
+            return real_setlocale(category, *args)
+
+        monkeypatch.setattr(mw.locale, 'setlocale', spy)
+
+        class RecordingMpv(fake_mpv):
+            def __init__(self, **kwargs):
+                events.append(('mpv_init',))
+                super().__init__(**kwargs)
+
+        monkeypatch.setattr(mw, 'mpv', type('m', (), {'MPV': RecordingMpv}))
+
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+
+        set_c = ('setlocale', locale.LC_NUMERIC, 'C')
+        assert set_c in events
+        assert events.index(set_c) < events.index(('mpv_init',))
+
     def test_observers_emit_signals(self, qtbot, fake_mpv):
         w = mw.MpvWidget()
         qtbot.addWidget(w)

@@ -129,6 +129,17 @@ Fehler und Lehren:
   vermeiden (kein laufender Loop); Fire-and-forget-Coroutinen hinter einer
   kleinen Indirektion (`run_bg`) halten, die Tests synchron ersetzen können;
   mpv über eine Fake-Klasse mit identischer API testen statt libmpv zu laden.
+- **Qt setzt das Locale zurück und bringt libmpv zum Absturz**: `mcap gui`
+  segfaultete beim Start (Backtrace: `mpv_set_option_string` -> `mpv_set_option`
+  aus `mpv.MPV.__init__`), begleitet von der mpv-Meldung "Non-C locale
+  detected". `LC_NUMERIC=C` wurde zwar beim Modulimport und in
+  `_prepare_environment()` gesetzt, aber die `QApplication`-Erzeugung ruft
+  intern `setlocale(LC_ALL, "")` auf und stellt das Umgebungs-Locale
+  (`en_US.UTF-8`) wieder her. libmpv 2.2 parst seine Options-Strings mit
+  locale-abhängigem `strtod` und segfaultet bei nicht-`C`-Locale. Lösung:
+  `locale.setlocale(locale.LC_NUMERIC, 'C')` unmittelbar vor `mpv.MPV()` in
+  `MpvWidget.__init__` (der einzige Punkt garantiert nach Qts Locale-Reset).
+  Diagnose per `gdb -batch -ex run -ex bt --args python .venv/bin/mcap gui`.
 
 ## Verifikations-Ergebnisse (0.1.0)
 
