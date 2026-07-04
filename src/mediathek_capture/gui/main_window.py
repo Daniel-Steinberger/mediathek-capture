@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QSplitter,
     QTabWidget,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -29,15 +30,15 @@ from .views.timers_view import TimersView
 log = logging.getLogger(__name__)
 
 
-def _tooltip_float_button(widget: QWidget) -> None:
-    """Setzt einen Tooltip auf Qts eingebauten Dock-Float-Knopf.
+def _tooltip_float_button(widget: QWidget, floating: bool = False) -> None:
+    """Setzt den zustandsabhängigen Tooltip auf Qts Dock-Float-Knopf.
 
     Der interne Objektname ist seit Qt 4 stabil; fehlt der Knopf in einem
     Style, bleibt der Aufruf folgenlos.
     """
     btn = widget.findChild(QAbstractButton, 'qt_dockwidget_floatbutton')
     if btn is not None:
-        btn.setToolTip('Playerfenster lösen')
+        btn.setToolTip('Playerfenster andocken' if floating else 'Playerfenster lösen')
 
 
 class MainWindow(QMainWindow):
@@ -60,8 +61,9 @@ class MainWindow(QMainWindow):
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
         self.player_dock = dock
         _tooltip_float_button(dock)
+        dock.topLevelChanged.connect(self._on_dock_floating_changed)
         self._player_fullscreen = False
-        self._dock_was_floating = False
+        self._fs_window: QWidget | None = None
 
         # Views
         self.channels_view = ChannelsView()
@@ -146,26 +148,43 @@ class MainWindow(QMainWindow):
 
     # --- Vollbild ---
 
+    def _on_dock_floating_changed(self, floating: bool) -> None:
+        _tooltip_float_button(self.player_dock, floating)
+
     def _toggle_player_fullscreen(self) -> None:
         self._set_player_fullscreen(not self._player_fullscreen)
 
     def _set_player_fullscreen(self, on: bool) -> None:
-        """Vollbild über das schwebende Dock, ohne das MpvWidget umzuhängen.
+        """Vollbild über ein eigenes rahmenloses Top-Level-Fenster.
 
-        Reparenting würde das wid-Embedding auf X11 gefährden; das Floating
-        des Docks erhält das native Fenster (wird heute schon genutzt).
+        xfwm4 verweigert _NET_WM_STATE_FULLSCREEN für schwebende
+        Dock-Fenster, und QDockWidget verwaltet seine Window-Flags intern
+        (direkte Flag-Manipulation ist unzuverlässig). Deshalb wandert das
+        PlayerPanel fürs Vollbild in ein rahmenloses Fenster in
+        Bildschirmgröße und danach zurück ins Dock; Qt erhält dabei das
+        native mpv-Fenster (wie beim Floating des Docks).
         """
         if on == self._player_fullscreen:
             return
+        self._player_fullscreen = on
         dock = self.player_dock
         if on:
-            self._dock_was_floating = dock.isFloating()
-            dock.setFloating(True)
-            dock.showFullScreen()
+            fs = QWidget(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+            fs.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            layout = QVBoxLayout(fs)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(self.player_panel)
+            fs.setGeometry(fs.screen().geometry())
+            fs.show()
+            fs.raise_()
+            self._fs_window = fs
+            dock.hide()
         else:
-            dock.showNormal()
-            dock.setFloating(self._dock_was_floating)
-        self._player_fullscreen = on
+            dock.setWidget(self.player_panel)
+            dock.show()
+            assert self._fs_window is not None  # Invariante: beim Eintritt gesetzt
+            self._fs_window.close()
+            self._fs_window = None
 
     # --- Status ---
 

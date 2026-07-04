@@ -125,13 +125,32 @@ class TestMainWindow:
     def test_player_fullscreen_roundtrip(self, window):
         from PySide6.QtCore import Qt
 
-        assert not window.player_dock.isFloating()
+        dock = window.player_dock
+        panel = window.player_panel
+
         window._toggle_player_fullscreen()
-        assert window.player_dock.isFloating()
-        assert window.player_dock.windowState() & Qt.WindowState.WindowFullScreen
+        # Panel wandert in ein rahmenloses Top-Level in Bildschirmgröße
+        fs = window._fs_window
+        assert fs is not None
+        assert panel.window() is fs
+        assert fs.windowFlags() & Qt.WindowType.FramelessWindowHint
+        assert fs.geometry() == fs.screen().geometry()
+        assert dock.isHidden()
+
         window._toggle_player_fullscreen()
-        assert not window.player_dock.isFloating()  # vorheriger Zustand wiederhergestellt
-        assert not (window.player_dock.windowState() & Qt.WindowState.WindowFullScreen)
+        assert window._fs_window is None
+        assert dock.widget() is panel  # Panel ist zurück im Dock
+        assert not dock.isHidden()
+
+    def test_float_button_tooltip_follows_state(self, window):
+        from PySide6.QtWidgets import QAbstractButton
+
+        btn = window.player_dock.findChild(QAbstractButton, 'qt_dockwidget_floatbutton')
+        assert btn is not None
+        window.player_dock.topLevelChanged.emit(True)
+        assert btn.toolTip() == 'Playerfenster andocken'
+        window.player_dock.topLevelChanged.emit(False)
+        assert btn.toolTip() == 'Playerfenster lösen'
 
     def test_fullscreen_signals_wired_and_idempotent(self, window):
         window._set_player_fullscreen(False)  # bereits aus -> no-op

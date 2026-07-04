@@ -130,12 +130,19 @@ das gemeinsame Zeitfenster.
 - **mpv-Dauer hinkt der Live-Kante hinterher**: die Timeline nutzt die von
   der TimeshiftSource gemeldete Dauer als Untergrenze
   (`TransportBar.min_duration`).
-- **wid-Embedding und Vollbild**: Das native mpv-Fenster übersteht das
-  Floating des QDockWidget (Qt reparentet das native Window, die wid
-  bleibt gültig). Vollbild deshalb über das Dock
-  (`setFloating(True)` + `showFullScreen()`), niemals das MpvWidget
-  selbst umhängen. Fallback bei zickigen WMs:
-  `setWindowFlag(Qt.WindowType.Window, True)` vor `showFullScreen()`.
+- **wid-Embedding und Vollbild** (auf XFCE/X11 verifiziert): Das native
+  mpv-Fenster übersteht Reparenting zwischen Top-Levels (Floating des
+  Docks ebenso wie das Umhängen des Panels), die wid bleibt gültig.
+  Vollbild über das Dock funktioniert dagegen NICHT: xfwm4 verweigert
+  `_NET_WM_STATE_FULLSCREEN` für schwebende Dock-Fenster (der
+  Qt-windowState meldet Vollbild, die Geometrie bleibt klein), und
+  QDockWidget verwaltet seine Window-Flags intern, direkte
+  `setWindowFlag`-Manipulation am Dock ist unzuverlässig (Flags
+  "wandern" bei setFloating). Funktionierender Ansatz: das PlayerPanel
+  fürs Vollbild in ein eigenes rahmenloses Top-Level-Fenster in
+  Bildschirmgröße umhängen und danach per `dock.setWidget(panel)`
+  zurückholen (per Screenshot-Pixeltest bestätigt, mpv rendert dabei
+  weiter).
 - **Kein paralleler Backfill während einer laufenden Aufnahme**: der
   LiveRecorder persistiert seine Segmentliste periodisch als Ganzes und
   würde parallel ergänzte Alt-Segmente überschreiben; Backfill daher

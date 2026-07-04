@@ -72,6 +72,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   ffmpeg-Mini-Clips, pytest-qt offscreen mit Fake-mpv
 
 ### Fixed
+- GUI: Der Vollbildmodus des Players zeigte das Bild nicht bildschirmfüllend
+  (xfwm4 verweigert Vollbild für schwebende Dock-Fenster). Das Player-Panel
+  wandert jetzt fürs Vollbild in ein eigenes rahmenloses Fenster in
+  Bildschirmgröße und danach zurück ins Dock
+- GUI: Der Tooltip des Dock-Knopfs zeigt jetzt zustandsabhängig
+  "Playerfenster lösen" bzw. "Playerfenster andocken"
 - GUI stürzte beim Start mit `mcap gui` reproduzierbar mit SIGSEGV ab
   (im mpv-Player-Widget), sobald das System-Locale ein anderes
   Dezimaltrennzeichen als `C` nutzt (z.B. `en_US.UTF-8`, `de_DE.UTF-8`).
