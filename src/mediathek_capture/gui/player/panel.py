@@ -84,6 +84,7 @@ class PlayerPanel(QWidget):
         self.cut_bar.audio_box.currentIndexChanged.connect(self._on_audio_selected)
         self.cut_bar.programme_end_btn.clicked.connect(self._until_programme_end)
         self.cut_bar.live_edge_btn.clicked.connect(self._goto_live_edge)
+        self.transport.relative_seek_handler = self._seek_relative
         self.transport.fullscreen_toggled.connect(self.fullscreen_toggled)
         self.transport.maximize_toggled.connect(self.maximize_toggled)
         self.player.double_clicked.connect(self.fullscreen_toggled)
@@ -102,10 +103,10 @@ class PlayerPanel(QWidget):
             (',', lambda: self.player.frame_step(backwards=True)),
             ('.', lambda: self.player.frame_step()),
             ('Space', self.player.toggle_pause),
-            ('Left', lambda: self.player.seek_relative(-5)),
-            ('Right', lambda: self.player.seek_relative(5)),
-            ('Up', lambda: self.player.seek_relative(60)),
-            ('Down', lambda: self.player.seek_relative(-60)),
+            ('Left', lambda: self._seek_relative(-5)),
+            ('Right', lambda: self._seek_relative(5)),
+            ('Up', lambda: self._seek_relative(60)),
+            ('Down', lambda: self._seek_relative(-60)),
             ('M', self.player.toggle_mute),
             ('9', lambda: self.player.add_volume(-2)),
             ('0', lambda: self.player.add_volume(2)),
@@ -290,6 +291,25 @@ class PlayerPanel(QWidget):
         assert source is not None
         now = datetime.now().astimezone()
         self.transport.position_offset = source.pos_for(now) - self.player.position_s
+
+    def _seek_relative(self, delta_s: float) -> None:
+        """Relativer Seek; wechselt im Timeshift bei Bedarf auf die Playlist.
+
+        Auf der Live-URL kann mpv nur innerhalb des eigenen Puffers zurück;
+        Ziele davor (vor dem Start des Livestreams) gehen über die
+        Timeshift-Playlist.
+        """
+        source = self._timeshift
+        if source is None or self.mode is not PlayerMode.TIMESHIFT:
+            self.player.seek_relative(delta_s)
+            return
+        if self._timeshift_playing:
+            self._seek_timeshift(max(0.0, self._current_pos() + delta_s))
+            return
+        if delta_s >= 0 or self.player.position_s + delta_s >= 0:
+            self.player.seek_relative(delta_s)  # bleibt im mpv-Puffer
+            return
+        self._seek_timeshift(max(0.0, self._current_pos() + delta_s))
 
     def _seek_timeshift(self, t: float) -> None:
         """Timeline-Seek im Timeshift: bei Bedarf die Wiedergabequelle wechseln."""

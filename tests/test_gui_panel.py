@@ -205,6 +205,38 @@ class TestPlayerPanel:
         assert len(backend.played) == plays_before  # läuft bereits live -> no-op
         assert not panel._timeshift_playing
 
+    def test_relative_seek_into_past_switches_to_playlist(self, panel, fake_mpv):
+        panel.play_live(zdf_channel())
+        backend = fake_mpv.instances[0]
+        backend.time_pos = 2.0  # mpv-Puffer der Live-URL: 2 s
+
+        # kleiner Rücksprung bleibt im mpv-Puffer
+        panel._seek_relative(-1)
+        assert (-1, 'relative') in backend.seeks
+        assert not panel._timeshift_playing
+
+        # Rücksprung vor den Streamstart wechselt auf die Timeshift-Playlist
+        target = panel._current_pos() - 60
+        panel._seek_relative(-60)
+        assert panel._timeshift_playing
+        assert 'timeshift' in backend.played[-1]
+        assert abs(float(backend.start) - target) < 0.5
+
+        # in der Playlist ist ein relativer Sprung ein absoluter mpv-Seek
+        backend.time_pos = 100.0
+        panel._seek_relative(-5)
+        assert (95.0, 'absolute') in backend.seeks
+
+        # vor den Anfang wird auf 0 geklemmt
+        backend.time_pos = 3.0
+        panel._seek_relative(-60)
+        assert (0.0, 'absolute') in backend.seeks
+
+    def test_relative_seek_without_timeshift_passthrough(self, panel, fake_mpv):
+        panel.player.play('x')
+        panel._seek_relative(5)
+        assert (5, 'relative') in fake_mpv.instances[0].seeks
+
     def test_marks_use_timeline_coordinates_with_offset(self, panel, fake_mpv):
         panel.play_live(zdf_channel())
         backend = fake_mpv.instances[0]

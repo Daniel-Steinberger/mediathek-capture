@@ -185,6 +185,7 @@ class TransportBar(QWidget):
         # (Wechsel Live-URL <-> Timeshift-Playlist)
         self.seek_handler: Callable[[float], None] = self.player.seek
         self.timeline.seek_requested.connect(lambda t: self.seek_handler(t))
+        self.relative_seek_handler: Callable[[float], None] = self.player.seek_relative
         # Anzeige-Versatz: läuft unter dem Timeshift noch die Live-URL,
         # entspricht mpv-Position 0 nicht dem Timeline-Anfang
         self.position_offset = 0.0
@@ -202,10 +203,10 @@ class TransportBar(QWidget):
         fwd_frame.clicked.connect(lambda: self.player.frame_step())
         back5 = QPushButton('-5s')
         back5.setFixedWidth(40)
-        back5.clicked.connect(lambda: self.player.seek_relative(-5))
+        back5.clicked.connect(lambda: self.relative_seek_handler(-5))
         fwd5 = QPushButton('+5s')
         fwd5.setFixedWidth(40)
-        fwd5.clicked.connect(lambda: self.player.seek_relative(5))
+        fwd5.clicked.connect(lambda: self.relative_seek_handler(5))
         self.mute_btn = QPushButton('🔇')
         self.mute_btn.setFixedWidth(36)
         self.mute_btn.setToolTip('Stummschalten (M)')

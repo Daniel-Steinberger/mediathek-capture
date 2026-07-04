@@ -82,6 +82,10 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   ffmpeg-Mini-Clips, pytest-qt offscreen mit Fake-mpv
 
 ### Fixed
+- GUI: Die Tastatur-Seeks (Pfeiltasten) und die ±5s-Knöpfe konnten im
+  Timeshift nicht vor den Startzeitpunkt des Livestreams zurückspulen
+  (mpv kennt nur den eigenen Puffer). Rücksprünge über den Puffer hinaus
+  wechseln jetzt automatisch auf die Timeshift-Playlist
 - GUI: Nach dem Verlassen von Vollbild/Maximierung lag der Tastaturfokus
   nicht mehr beim Player und ließ sich per Klick ins Video nicht
   zurückholen (das native mpv-Fenster schluckt Mausklicks, bevor Qt sie
