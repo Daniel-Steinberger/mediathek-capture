@@ -317,6 +317,70 @@ class TestAppPreload:
         assert os.environ['QT_QPA_PLATFORM'] == 'offscreen'
 
 
+class TestGuiLogging:
+    @pytest.fixture
+    def restore_root_logging(self):
+        """Root-Logger sichern und wiederherstellen (Tests teilen ihn)."""
+        import logging
+
+        root = logging.getLogger()
+        saved_handlers, saved_level = list(root.handlers), root.level
+        yield root
+        root.handlers[:] = saved_handlers
+        root.setLevel(saved_level)
+
+    def test_setup_writes_python_and_qt_messages_to_file(
+        self, tmp_path, monkeypatch, restore_root_logging
+    ):
+        import logging
+        from typing import cast
+
+        from PySide6.QtCore import QMessageLogContext, QtMsgType
+
+        ctx = cast('QMessageLogContext', None)  # bewusste None-Injektion
+        installed = []
+        monkeypatch.setattr(app_mod, 'log_dir', lambda: tmp_path / 'logs')
+        monkeypatch.setattr(app_mod, 'qInstallMessageHandler', installed.append)
+
+        path = app_mod._setup_gui_logging()
+        assert path == tmp_path / 'logs' / 'gui.log'
+        assert installed == [app_mod._qt_message_handler]
+        assert restore_root_logging.level == logging.INFO
+
+        logging.getLogger('mediathek_capture.test').info('Python-Zeile')
+        app_mod._qt_message_handler(QtMsgType.QtWarningMsg, ctx, 'Qt-Warnung')
+        app_mod._qt_message_handler(QtMsgType.QtCriticalMsg, ctx, 'Qt-Kritisch')
+        for handler in restore_root_logging.handlers:
+            handler.flush()
+        text = path.read_text()
+        assert 'Python-Zeile' in text
+        assert 'WARNING qt: Qt-Warnung' in text
+        assert 'ERROR   qt: Qt-Kritisch' in text
+
+    def test_setup_preserves_verbose_level(self, tmp_path, monkeypatch, restore_root_logging):
+        import logging
+
+        monkeypatch.setattr(app_mod, 'log_dir', lambda: tmp_path / 'logs')
+        monkeypatch.setattr(app_mod, 'qInstallMessageHandler', lambda h: None)
+        restore_root_logging.setLevel(logging.DEBUG)  # wie 'mcap --verbose gui'
+        app_mod._setup_gui_logging()
+        assert restore_root_logging.level == logging.DEBUG
+
+    def test_log_dir_is_app_specific(self):
+        from mediathek_capture.storage.paths import log_dir
+
+        assert 'mediathek-capture' in str(log_dir())
+
+    def test_redirect_stderr_dups_fd2(self, tmp_path, monkeypatch):
+        import os
+
+        calls = []
+        monkeypatch.setattr(os, 'dup2', lambda src, dst: calls.append(dst))
+        app_mod._redirect_stderr(tmp_path / 'gui.log')
+        assert calls == [2]
+        assert (tmp_path / 'gui.log').exists()  # Datei wurde angelegt
+
+
 class TestFmtTime:
     def test_formats(self):
         assert fmt_time(0) == '0:00:00.000'

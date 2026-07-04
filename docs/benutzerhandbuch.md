@@ -292,6 +292,12 @@ Sessions per ID-Fragment (`Kurztest`).
 
 ## Fehlerbehebung
 
+Die GUI schreibt keine Meldungen auf die Konsole; alles (inklusive
+Qt-Warnungen und mpv-/ffmpeg-Ausgaben) landet in der rotierenden Logdatei
+`~/.local/state/mediathek-capture/log/gui.log` (Pfad wird beim Start
+ausgegeben). Bei Problemen zuerst dort nachsehen; `mcap --verbose gui`
+erhöht den Detailgrad.
+
 - **„libmpv nicht gefunden" im Player** → `sudo apt install libmpv2` oder
   Fallback-Verzeichnis einrichten (siehe Installation).
 - **GUI startet nicht (xcb-Plugin)** → `sudo apt install libxcb-cursor0`.

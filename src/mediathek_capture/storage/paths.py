@@ -23,6 +23,10 @@ def data_dir() -> Path:
     return Path(platformdirs.user_data_dir(APP_NAME))
 
 
+def log_dir() -> Path:
+    return Path(platformdirs.user_log_dir(APP_NAME))
+
+
 def default_recordings_dir() -> Path:
     videos = Path(os.environ.get('XDG_VIDEOS_DIR', Path.home() / 'Videos'))
     return videos / APP_NAME

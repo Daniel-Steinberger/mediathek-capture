@@ -7,6 +7,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Die Konsole bleibt bei `mcap gui` leer. Python-Logging,
+  Qt-Meldungen (z.B. DBus-/Theme-Warnungen) und stderr-Ausgaben von
+  C-Bibliotheken (libmpv/ffmpeg, z.B. "Cannot load libcuda.so.1") landen
+  in einer rotierenden Logdatei
+  (`~/.local/state/mediathek-capture/log/gui.log`); der Pfad wird beim
+  Start ausgegeben
 - GUI: Timeshift im Player. Beim Start eines Livestreams wird im
   Hintergrund per CDN-Probing ermittelt, wie weit Segmente in die
   Vergangenheit reichen; danach lässt sich über die Timeline beliebig
