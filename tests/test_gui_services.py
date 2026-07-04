@@ -46,6 +46,44 @@ class TestRecordingFlow:
         with pytest.raises(RuntimeError, match='Keine Video-Rendition'):
             asyncio.run(gui_services.start_recording(zdf_channel()))
 
+    def test_start_past_recording_historic(self, gui_services):
+        """Ende in der Vergangenheit: rein historischer Download (Fall B)."""
+        services = gui_services
+        cdn = services.cdn
+        finished = []
+        services.recording_finished.connect(finished.append)
+
+        async def scenario():
+            session = await services.start_past_recording(
+                zdf_channel(), start=cdn.seg_time(1002), end=cdn.seg_time(1006)
+            )
+            await asyncio.gather(*services._recorder_tasks)
+            return session
+
+        session = asyncio.run(scenario())
+        assert finished == [session.id]
+        assert services.store.load(session.id).status == 'complete'
+        segs = services.store.load_segments(session.id, 'video')
+        assert sorted(segs) == [1002, 1003, 1004, 1005]
+        power = cast(PowerManagerUnderTest, services.power)
+        assert power.backend.released  # Suspend-Inhibit wieder freigegeben
+
+    def test_start_past_recording_live_with_backfill(self, gui_services):
+        """Ende offen: LiveRecorder (endlist beendet ihn) plus Backfill (Fall A)."""
+        services = gui_services
+
+        async def scenario():
+            session = await services.start_past_recording(
+                zdf_channel(), start=services.cdn.seg_time(995)
+            )
+            await asyncio.gather(*services._recorder_tasks)
+            return session
+
+        session = asyncio.run(scenario())
+        assert not services.is_recording(session.id)
+        segs = services.store.load_segments(session.id, 'video')
+        assert min(segs) == 995  # Anfang rückwirkend ergänzt
+
     def test_stop_recording(self, gui_services):
         services = gui_services
         services.cdn.endlist = False

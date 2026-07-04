@@ -95,17 +95,17 @@ class TestExtendBack:
         with pytest.raises(ExtendError, match='Zeitanker'):
             await extend_back(session, store, client, monitor, cfg, to_time=T0)
 
-    async def test_download_range_skips_done_segments(
+    async def testdownload_range_skips_done_segments(
         self, cdn, client, monitor, store, cfg, channel
     ):
         """Der Range-Downloader lädt bereits vorhandene Segmente nicht erneut
         (Schutz bei überlappenden Erweiterungen)."""
         from mediathek_capture.hls.downloader import SegmentDownloader
-        from mediathek_capture.recorder.extend import _download_range
+        from mediathek_capture.recorder.extend import download_range
 
         session = make_session_with_segments(store, channel, cdn, [1005, 1006])
         downloader = SegmentDownloader(client, monitor)
-        added, missing = await _download_range(
+        added, missing = await download_range(
             session, store, downloader, 'video', session.video, [1005, 1006, 1007]
         )
         assert (added, missing) == (1, 0)  # nur 1007 wird geladen

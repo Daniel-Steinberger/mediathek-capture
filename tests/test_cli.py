@@ -200,6 +200,69 @@ class TestRecordCommand:
         assert runner.invoke(cli.app, ['record', 'zdf']).exit_code == 1
 
 
+class TestRecordPastCommand:
+    ARGS: ClassVar[list[str]] = [
+        'record-past',
+        'zdf',
+        '--from',
+        '2026-07-03 12:00',
+        '--to',
+        '2026-07-03 13:00',
+    ]
+
+    def test_record_past_with_export(self, cli_env, monkeypatch):
+        calls = {}
+
+        async def fake_record_from_past(session, store, client, monitor, cfg, on_progress=None):
+            assert session.target_start is not None and session.target_end is not None
+            assert on_progress is not None
+            on_progress('video', 1, 2)
+            calls['session'] = session
+            return session
+
+        async def fake_export(session, store):
+            calls['export'] = True
+            return store.path(session.id) / 'export' / 'x.mkv'
+
+        monkeypatch.setattr(cli, 'record_from_past', fake_record_from_past)
+        monkeypatch.setattr(cli, 'export_session', fake_export)
+        result = runner.invoke(cli.app, [*self.ARGS, '--title', 'Rückblick'])
+        assert result.exit_code == 0, result.output
+        assert calls['export']
+        assert calls['session'].title == 'Rückblick'
+
+    def test_record_past_without_export(self, cli_env, monkeypatch):
+        async def fake_record_from_past(session, *a, **kw):
+            return session
+
+        monkeypatch.setattr(cli, 'record_from_past', fake_record_from_past)
+        result = runner.invoke(cli.app, [*self.ARGS, '--no-export'])
+        assert result.exit_code == 0, result.output
+        assert 'Export' not in result.output
+
+    def test_record_past_extend_error(self, cli_env, monkeypatch):
+        from mediathek_capture.recorder.extend import ExtendError
+
+        async def boom(*a, **kw):
+            raise ExtendError('Zeitraum nicht mehr verfügbar')
+
+        monkeypatch.setattr(cli, 'record_from_past', boom)
+        result = runner.invoke(cli.app, [*self.ARGS, '--no-export'])
+        assert result.exit_code == 2
+        assert 'nicht mehr verfügbar' in result.output
+
+    def test_record_past_without_stream(self, cli_env):
+        args = [a if a != 'zdf' else 'srf1' for a in self.ARGS]
+        assert runner.invoke(cli.app, args).exit_code == 1
+
+    def test_record_past_without_rendition(self, cli_env, monkeypatch):
+        async def empty(client, monitor, url):
+            return FakeMaster(with_video=False, with_audio=False)
+
+        monkeypatch.setattr(cli, 'load_master', empty)
+        assert runner.invoke(cli.app, self.ARGS).exit_code == 1
+
+
 class TestProbeCommand:
     def make_template(self):
         return SegmentTemplate(

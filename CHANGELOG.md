@@ -7,6 +7,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- Aufnahme mit Startpunkt in der Vergangenheit: `mcap record-past <sender>
+  --from ... --to ...` lädt bereits gesendetes Material rückwirkend über
+  das Namensschema (per Probing auf das älteste verfügbare Segment
+  geklemmt); liegt das Ende in der Zukunft, läuft ab sofort die
+  Live-Aufnahme und der Anfang wird nach Aufnahmeende ergänzt
 - Timeshift-Vorschau ohne Download: `mcap timeshift <sender>` erzeugt eine
   lokale VOD-Playlist, die per CDN-Probing alle noch verfügbaren Segmente
   vom ältesten bis zur Live-Kante referenziert; mpv kann damit über den

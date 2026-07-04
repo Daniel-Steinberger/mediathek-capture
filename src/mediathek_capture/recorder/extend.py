@@ -28,7 +28,7 @@ class ExtendError(Exception):
     pass
 
 
-async def _download_range(
+async def download_range(
     session: RecordingSession,
     store: SessionStore,
     downloader: SegmentDownloader,
@@ -145,7 +145,7 @@ async def extend_back(
                 start_n,
                 tpl.time_for(start_n),
             )
-        results[kind] = await _download_range(
+        results[kind] = await download_range(
             session,
             store,
             downloader,
@@ -189,7 +189,7 @@ async def extend_forward(
         if end_n <= current_max:
             results[kind] = (0, 0)
             continue
-        results[kind] = await _download_range(
+        results[kind] = await download_range(
             session,
             store,
             downloader,

@@ -21,15 +21,16 @@ from .epg.cache import EpgCache
 from .ffmpeg.concat import build_preview, export_session
 from .ffmpeg.cut import keyframe_cut, smart_cut
 from .ffmpeg.runner import run_ffmpeg
-from .hls.playlist import load_master, load_media
+from .hls.playlist import load_master, load_media, pick_renditions
 from .net import ConnectivityMonitor, make_client
 from .power.manager import create_power_manager
 from .power.wake import probe_wake_command
 from .preview.timeshift import TimeshiftUnavailable, build_timeshift
 from .probing.prober import Prober
 from .probing.schema import SchemaNotRecognized, detect_template
-from .recorder.extend import extend_back, extend_forward
+from .recorder.extend import ExtendError, extend_back, extend_forward
 from .recorder.live import LiveRecorder
+from .recorder.past import record_from_past
 from .recorder.session import SessionStore
 from .scheduler.ntp import NtpChecker
 from .scheduler.timers import TimerManager
@@ -164,11 +165,11 @@ def record(
             raise typer.Exit(1)
 
         master = await load_master(ctx.client, ctx.monitor, ch.master_url)
-        video = master.video_by_quality(quality)
-        audio = master.audio_by_language(audio_lang) if video and video.kind == 'video' else None
-        if video is None:
-            typer.echo('Keine Video-Rendition gefunden')
-            raise typer.Exit(1)
+        try:
+            video, audio = pick_renditions(master, quality, audio_lang)
+        except RuntimeError as e:
+            typer.echo(str(e))
+            raise typer.Exit(1) from None
         typer.echo(
             f'Aufnahme: {ch.name}, Video {video.label}' + (f', {audio.label}' if audio else '')
         )
@@ -262,6 +263,64 @@ def probe(
             f'Rückschau: {result.lookback_s / 3600:.2f} h über das Playlist-Fenster hinaus'
             f' ({result.stats.requests} Probe-Requests)'
         )
+
+    run_async(_run)
+
+
+@app.command(name='record-past')
+def record_past(
+    sender: str,
+    from_: str = typer.Option(..., '--from', help='Startzeit (HH:MM oder ISO)'),
+    to: str = typer.Option(..., '--to', help='Endzeit (HH:MM oder ISO)'),
+    quality: str = typer.Option('best', '--quality', '-q'),
+    audio_lang: Optional[str] = typer.Option(None, help='Tonspur-Sprache, z.B. deu'),
+    title: Optional[str] = typer.Option(None, '--title', '-t'),
+    export: bool = typer.Option(True, help='Nach der Aufnahme zu MKV zusammenbauen'),
+) -> None:
+    """Bereits gesendetes Material rückwirkend aufzeichnen (per CDN-Probing)."""
+
+    async def _run(ctx: Ctx) -> None:
+        ch = get_channel(sender)
+        if not ch.master_url:
+            typer.echo(f'{ch.name}: kein Livestream hinterlegt')
+            raise typer.Exit(1)
+        start = parse_time(from_)
+        end = parse_time(to)
+        master = await load_master(ctx.client, ctx.monitor, ch.master_url)
+        try:
+            video, audio = pick_renditions(master, quality, audio_lang)
+        except RuntimeError as e:
+            typer.echo(str(e))
+            raise typer.Exit(1) from None
+        session = ctx.store.create(
+            ch,
+            title or f'{ch.name} {start:%Y-%m-%d %H:%M}',
+            ch.master_url,
+            video,
+            audio,
+            target_start=start,
+            target_end=end,
+        )
+        typer.echo(f'Session: {session.id}')
+        try:
+            await record_from_past(
+                session,
+                ctx.store,
+                ctx.client,
+                ctx.monitor,
+                ctx.cfg,
+                on_progress=lambda kind, done, total: print(
+                    f'\r{kind}: {done}/{total} Segmente ', end='', flush=True
+                ),
+            )
+        except ExtendError as e:
+            typer.echo(f'Fehler: {e}')
+            raise typer.Exit(2) from None
+        print()
+        typer.echo(f'Aufnahme beendet: {session.status}')
+        if export:
+            out = await export_session(session, ctx.store)
+            typer.echo(f'Export: {out}')
 
     run_async(_run)
 

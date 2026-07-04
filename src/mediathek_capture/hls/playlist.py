@@ -62,6 +62,17 @@ class MasterInfo:
         return self.audios[0]
 
 
+def pick_renditions(
+    master: MasterInfo, quality: str, audio_language: str | None
+) -> tuple[Rendition, Rendition | None]:
+    """Video nach Qualität wählen; Audio nur bei getrennter Tonspur."""
+    video = master.video_by_quality(quality)
+    if video is None:
+        raise RuntimeError('Keine Video-Rendition gefunden')
+    audio = master.audio_by_language(audio_language) if video.kind == 'video' else None
+    return video, audio
+
+
 async def load_master(
     client: httpx.AsyncClient, monitor: ConnectivityMonitor, url: str
 ) -> MasterInfo:

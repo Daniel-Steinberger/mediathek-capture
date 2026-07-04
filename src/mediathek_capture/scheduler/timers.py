@@ -17,7 +17,7 @@ import httpx
 from ..channels import get_channel
 from ..config import AppConfig
 from ..ffmpeg.concat import export_session
-from ..hls.playlist import load_master
+from ..hls.playlist import load_master, pick_renditions
 from ..models import TimerJob
 from ..net import ConnectivityMonitor
 from ..power.manager import PowerManager
@@ -209,14 +209,7 @@ class TimerManager:
                 session = self.store.load(job.session_id)
             else:
                 master = await load_master(self.client, self.monitor, channel.master_url)
-                video = master.video_by_quality(job.quality)
-                audio = (
-                    master.audio_by_language(job.audio_language)
-                    if video and video.kind == 'video'
-                    else None
-                )
-                if video is None:
-                    raise RuntimeError('Keine Video-Rendition gefunden')
+                video, audio = pick_renditions(master, job.quality, job.audio_language)
                 session = self.store.create(
                     channel,
                     job.title,

@@ -12,11 +12,12 @@ from PySide6.QtCore import QObject, Signal
 
 from ..config import AppConfig, load_config
 from ..epg.cache import EpgCache
-from ..hls.playlist import load_master
+from ..hls.playlist import load_master, pick_renditions
 from ..models import Channel, RecordingSession
 from ..net import ConnectivityMonitor, make_client
 from ..power.manager import create_power_manager
 from ..recorder.live import LiveRecorder
+from ..recorder.past import record_from_past
 from ..recorder.session import SessionStore
 from ..scheduler.timers import TimerManager
 from ..storage.paths import cache_dir
@@ -88,12 +89,7 @@ class AppServices(QObject):
         title: str | None = None,
     ) -> RecordingSession:
         master = await load_master(self.client, self.monitor, channel.master_url)
-        video = master.video_by_quality(quality)
-        audio = (
-            master.audio_by_language(audio_language) if video and video.kind == 'video' else None
-        )
-        if video is None:
-            raise RuntimeError('Keine Video-Rendition gefunden')
+        video, audio = pick_renditions(master, quality, audio_language)
         session = self.store.create(
             channel,
             title or f'{channel.name} {datetime.now().astimezone():%Y-%m-%d %H:%M}',
@@ -101,6 +97,66 @@ class AppServices(QObject):
             video,
             audio,
         )
+        recorder = self._make_recorder(session)
+        self.power.recording_started(session.id)
+
+        async def _run() -> None:
+            try:
+                await recorder.run()
+            finally:
+                self._finish_recording(session.id)
+
+        self._spawn_recorder_task(_run())
+        return session
+
+    async def start_past_recording(
+        self,
+        channel: Channel,
+        start: datetime,
+        end: datetime | None = None,
+        quality: str = 'best',
+        audio_language: str | None = None,
+        title: str | None = None,
+    ) -> RecordingSession:
+        """Aufnahme mit Startpunkt in der Vergangenheit (per CDN-Probing).
+
+        Liegt auch das Ende in der Vergangenheit, wird rein historisch
+        geladen; sonst läuft ab jetzt der LiveRecorder und der Anfang wird
+        nach Aufnahmeende rückwirkend ergänzt.
+        """
+        master = await load_master(self.client, self.monitor, channel.master_url)
+        video, audio = pick_renditions(master, quality, audio_language)
+        session = self.store.create(
+            channel,
+            title or f'{channel.name} {start:%Y-%m-%d %H:%M}',
+            channel.master_url,
+            video,
+            audio,
+            target_start=start,
+            target_end=end,
+        )
+        self.power.recording_started(session.id)
+
+        async def _run() -> None:
+            try:
+                await record_from_past(
+                    session,
+                    self.store,
+                    self.client,
+                    self.monitor,
+                    self.cfg,
+                    make_recorder=self._make_recorder,
+                    on_progress=lambda kind, done, total: self.recording_progress.emit(
+                        session.id, kind, done, total
+                    ),
+                )
+            finally:
+                self._finish_recording(session.id)
+
+        self._spawn_recorder_task(_run())
+        return session
+
+    def _make_recorder(self, session: RecordingSession) -> LiveRecorder:
         recorder = LiveRecorder(
             session,
             self.store,
@@ -112,21 +168,18 @@ class AppServices(QObject):
             ),
         )
         self._recorders[session.id] = recorder
-        self.power.recording_started(session.id)
+        return recorder
 
-        async def _run() -> None:
-            try:
-                await recorder.run()
-            finally:
-                self._recorders.pop(session.id, None)
-                self.power.recording_stopped(session.id)
-                self.recording_finished.emit(session.id)
+    def _finish_recording(self, session_id: str) -> None:
+        self._recorders.pop(session_id, None)
+        self.power.recording_stopped(session_id)
+        self.recording_finished.emit(session_id)
 
+    def _spawn_recorder_task(self, coro: Coroutine[Any, Any, None]) -> None:
         # Referenz halten, sonst kann der GC den laufenden Task einsammeln
-        task = asyncio.create_task(_run())
+        task = asyncio.create_task(coro)
         self._recorder_tasks.add(task)
         task.add_done_callback(self._recorder_tasks.discard)
-        return session
 
     def stop_recording(self, session_id: str) -> None:
         recorder = self._recorders.get(session_id)
