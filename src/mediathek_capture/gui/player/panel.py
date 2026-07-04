@@ -26,6 +26,7 @@ from .cut_bar import CutBar
 from .marks import MarksController
 from .modes import PlayerMode
 from .mpv_widget import MpvWidget
+from .timemap import FixedStartMapper, NoMapper
 
 
 class PlayerPanel(QWidget):
@@ -162,6 +163,9 @@ class PlayerPanel(QWidget):
         self.marks.clear()
         self.marks.set_keyframes([])
         self.transport.timeline.set_keyframes([])
+        self.transport.timeline.set_mapper(NoMapper())
+        self.transport.timeline.set_downloaded_ranges([])
+        self.transport.timeline.set_epg_blocks([])
         self._update_labels()
 
     # --- Wiedergabe ---
@@ -209,12 +213,24 @@ class PlayerPanel(QWidget):
         self.preview_path = await build_preview(session, self.services.store)
         self.keyframes = await keyframe_times(str(self.preview_path))
         self.transport.timeline.set_keyframes(self.keyframes)
+        self._install_session_mapper(session_id)
         self.cut_bar.info.setText(
             f'<b>{session.title}</b>, {self.preview_path.name}, '
             f'{len(self.keyframes)} Keyframes. Mit I/O In- und Out-Punkt setzen, '
             f"',' / '.' für Frame-Schritte."
         )
         self.player.play(str(self.preview_path))
+
+    def _install_session_mapper(self, session_id: str) -> None:
+        """Wanduhr-Zuordnung der Aufnahme aus dem ersten Segment ableiten."""
+        session = self.services.store.load(session_id)
+        for kind, _track in session.tracks:
+            segs = self.services.store.load_segments(session_id, kind)
+            done = [segs[n] for n in sorted(segs) if segs[n].state == 'done']
+            if done and done[0].wall_time is not None:
+                self.transport.timeline.set_mapper(FixedStartMapper(done[0].wall_time))
+                return
+        self.transport.timeline.set_mapper(NoMapper())
 
     # --- Marker ---
 

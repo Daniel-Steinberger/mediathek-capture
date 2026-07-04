@@ -376,6 +376,59 @@ class TestTimeline:
         tl.set_duration(0.0)
         assert not tl.grab().isNull()
 
+    def test_painting_with_ranges_and_epg(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.set_duration(100.0)
+        tl.set_downloaded_ranges([(10.0, 30.0), (50.0, 60.0)])
+        tl.set_epg_blocks([(0.0, 40.0, 'Tagesschau'), (40.0, 100.0, 'Tatort')])
+        assert tl.minimumHeight() == TimelineWidget.BAR_H + TimelineWidget.EPG_H
+        tl.resize(200, tl.minimumHeight())
+        assert not tl.grab().isNull()
+        tl.set_epg_blocks([])
+        assert tl.minimumHeight() == TimelineWidget.BAR_H
+        assert not tl.grab().isNull()
+
+    def test_tooltip_text_variants(self, qtbot):
+        from datetime import datetime, timezone
+
+        from mediathek_capture.gui.player.timemap import FixedStartMapper
+
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(101, 36)
+        assert tl.tooltip_text_at(50) is None  # keine Dauer -> kein Tooltip
+
+        tl.set_duration(100.0)
+        text = tl.tooltip_text_at(50)
+        assert text is not None and text.startswith('0:00:')  # nur Positionszeit
+
+        start = datetime(2026, 7, 3, 20, 15, 0, tzinfo=timezone.utc)
+        tl.set_mapper(FixedStartMapper(start))
+        text = tl.tooltip_text_at(0)
+        assert text is not None and '20:15:00' in text and '(0:00:00.000)' in text
+
+        tl.set_epg_blocks([(0.0, 60.0, 'Tagesschau')])
+        text = tl.tooltip_text_at(0)
+        assert text is not None and text.endswith('\nTagesschau')
+        text = tl.tooltip_text_at(100)  # hinter dem EPG-Block
+        assert text is not None and 'Tagesschau' not in text
+
+    def test_hover_shows_tooltip(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(101, 36)
+        hover = QMouseEvent(
+            QMouseEvent.Type.MouseMove,
+            QPointF(50, 10),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        tl.mouseMoveEvent(hover)  # ohne Dauer -> kein Tooltip, kein Crash
+        tl.set_duration(100.0)
+        tl.mouseMoveEvent(hover)  # zeigt QToolTip (offscreen ohne Assertion)
+
 
 class TestTransportBar:
     def test_wiring_and_time_label(self, qtbot, fake_mpv):

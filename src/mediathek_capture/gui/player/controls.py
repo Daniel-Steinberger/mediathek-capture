@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
     QSizePolicy,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
 from .mpv_widget import MpvWidget
+from .timemap import NoMapper, TimeMapper
 
 
 def fmt_time(seconds: float) -> str:
@@ -25,19 +27,27 @@ def fmt_time(seconds: float) -> str:
 
 
 class TimelineWidget(QWidget):
-    """Zeitleiste mit Abspielposition, In/Out-Markern und Keyframe-Ticks."""
+    """Zeitleiste mit Abspielposition, In/Out-Markern, Keyframe-Ticks,
+    heruntergeladenen Bereichen und optionalem EPG-Streifen."""
 
     seek_requested = Signal(float)
 
+    BAR_H = 36
+    EPG_H = 18
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setMinimumHeight(36)
+        self.setMinimumHeight(self.BAR_H)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMouseTracking(True)  # Hover-Tooltip mit Ausstrahlungszeit
         self.duration = 0.0
         self.position = 0.0
         self.mark_in: float | None = None
         self.mark_out: float | None = None
         self.keyframes: list[float] = []
+        self.downloaded_ranges: list[tuple[float, float]] = []
+        self.epg_blocks: list[tuple[float, float, str]] = []
+        self.mapper: TimeMapper = NoMapper()
 
     def set_duration(self, d: float) -> None:
         self.duration = max(0.0, d)
@@ -54,6 +64,28 @@ class TimelineWidget(QWidget):
     def set_keyframes(self, times: list[float]) -> None:
         self.keyframes = times
         self.update()
+
+    def set_downloaded_ranges(self, ranges: list[tuple[float, float]]) -> None:
+        self.downloaded_ranges = ranges
+        self.update()
+
+    def set_epg_blocks(self, blocks: list[tuple[float, float, str]]) -> None:
+        self.epg_blocks = blocks
+        self.setMinimumHeight(self.BAR_H + (self.EPG_H if blocks else 0))
+        self.update()
+
+    def set_mapper(self, mapper: TimeMapper) -> None:
+        self.mapper = mapper
+
+    def tooltip_text_at(self, x: int) -> str | None:
+        """Tooltip-Text: Ausstrahlungszeit (falls zuordenbar), Position, Sendung."""
+        if self.duration <= 0:
+            return None
+        t = self._t_for(x)
+        wall = self.mapper.wall_time_for(t)
+        head = fmt_time(t) if wall is None else f'{wall:%d.%m. %H:%M:%S} ({fmt_time(t)})'
+        title = next((b[2] for b in self.epg_blocks if b[0] <= t < b[1]), None)
+        return head if title is None else f'{head}\n{title}'
 
     def _x_for(self, t: float) -> int:
         if self.duration <= 0:
@@ -72,38 +104,67 @@ class TimelineWidget(QWidget):
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if event.buttons() & Qt.MouseButton.LeftButton and self.duration > 0:
             self.seek_requested.emit(self._t_for(int(event.position().x())))
+        elif not event.buttons():
+            text = self.tooltip_text_at(int(event.position().x()))
+            if text:
+                QToolTip.showText(event.globalPosition().toPoint(), text, self)
 
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(0, 0, w, h, QColor('#202020'))
+        epg_h = self.EPG_H if self.epg_blocks else 0
+        bar_h = h - epg_h
+        p.fillRect(0, 0, w, bar_h, QColor('#202020'))
+
+        # bereits heruntergeladene Zeiträume (vorhandene Aufnahmen)
+        for start, end in self.downloaded_ranges:
+            x1, x2 = self._x_for(start), self._x_for(end)
+            p.fillRect(min(x1, x2), 0, max(1, abs(x2 - x1)), bar_h, QColor('#2e4436'))
 
         # Auswahl zwischen In und Out
         if self.mark_in is not None or self.mark_out is not None:
             x1 = self._x_for(self.mark_in or 0.0)
             x2 = self._x_for(self.mark_out if self.mark_out is not None else self.duration)
-            p.fillRect(min(x1, x2), 0, abs(x2 - x1), h, QColor(70, 130, 180, 90))
+            p.fillRect(min(x1, x2), 0, abs(x2 - x1), bar_h, QColor(70, 130, 180, 90))
 
-        # Keyframe-Ticks (unten)
+        # Keyframe-Ticks (unten im Balken)
         p.setPen(QPen(QColor('#707070'), 1))
         for t in self.keyframes:
             x = self._x_for(t)
-            p.drawLine(x, h - 8, x, h)
+            p.drawLine(x, bar_h - 8, x, bar_h)
 
         # In/Out-Marker
         if self.mark_in is not None:
             x = self._x_for(self.mark_in)
             p.setPen(QPen(QColor('#4caf50'), 2))
-            p.drawLine(x, 0, x, h)
+            p.drawLine(x, 0, x, bar_h)
         if self.mark_out is not None:
             x = self._x_for(self.mark_out)
             p.setPen(QPen(QColor('#f44336'), 2))
-            p.drawLine(x, 0, x, h)
+            p.drawLine(x, 0, x, bar_h)
 
         # Abspielposition
         x = self._x_for(self.position)
         p.setPen(QPen(QColor('#ffffff'), 2))
-        p.drawLine(x, 0, x, h)
+        p.drawLine(x, 0, x, bar_h)
+
+        # EPG-Streifen unter dem Balken
+        if epg_h:
+            p.fillRect(0, bar_h, w, epg_h, QColor('#26303c'))
+            fm = p.fontMetrics()
+            for i, (start, end, title) in enumerate(self.epg_blocks):
+                x1, x2 = self._x_for(start), self._x_for(end)
+                rect = QRect(min(x1, x2), bar_h, max(1, abs(x2 - x1)), epg_h)
+                if i % 2 == 0:
+                    p.fillRect(rect, QColor('#303a48'))
+                p.setPen(QPen(QColor('#151b22'), 1))
+                p.drawLine(rect.left(), bar_h, rect.left(), h)
+                p.setPen(QPen(QColor('#c0c8d0'), 1))
+                p.drawText(
+                    rect.adjusted(4, 0, -2, 0),
+                    Qt.AlignmentFlag.AlignVCenter,
+                    fm.elidedText(title, Qt.TextElideMode.ElideRight, rect.width() - 6),
+                )
         p.end()
 
 

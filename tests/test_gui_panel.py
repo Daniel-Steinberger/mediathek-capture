@@ -284,3 +284,22 @@ class TestPanelCut:
         p.mark_in = 1.0
         p._update_labels()
         assert p.cut_bar.snap_label.text() == ''
+
+    def test_session_mapper_from_wall_time(self, cut_panel):
+        from datetime import datetime, timezone
+
+        from mediathek_capture.gui.player.timemap import FixedStartMapper, NoMapper
+
+        p = cut_panel
+        p.load_session(p.test_session.id)
+        assert isinstance(p.transport.timeline.mapper, NoMapper)  # keine wall_time gesetzt
+
+        start = datetime(2026, 7, 3, 20, 15, 0, tzinfo=timezone.utc)
+        segs = p.services.store.load_segments(p.test_session.id, 'video')
+        for i, n in enumerate(sorted(segs)):
+            segs[n].wall_time = start.replace(second=i)
+        p.services.store.save_segments(p.test_session.id, 'video', segs)
+        p.load_session(p.test_session.id)
+        mapper = p.transport.timeline.mapper
+        assert isinstance(mapper, FixedStartMapper)
+        assert mapper.start_time == start

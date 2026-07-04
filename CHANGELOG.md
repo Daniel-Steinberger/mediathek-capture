@@ -7,6 +7,9 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Die Player-Timeline zeigt einen Hover-Tooltip mit der tatsächlichen
+  Ausstrahlungszeit, hinterlegt bereits heruntergeladene Zeiträume grün und
+  blendet unter der Leiste einen EPG-Streifen mit den Sendungen ein
 - GUI: Aufnahme direkt aus dem Player. Der Aufnahmeknopf sitzt jetzt in der
   Player-Steuerung (mit Qualitäts- UND Tonspurwahl) statt in der
   Senderliste; "Aufzeichnen bis" beendet eine Live-Aufnahme zum gewählten
