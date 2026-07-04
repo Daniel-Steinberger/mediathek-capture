@@ -9,6 +9,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ### Added
 - GUI: Der Knopf zum Lösen des Playerfensters (Dock) hat jetzt einen
   Tooltip ("Playerfenster lösen")
+
+### Changed
+- GUI: Der Schnitt-Tab ist in den Player gewandert. In-/Out-Punkte,
+  Keyframe-Snap-Hinweis, Smart-Cut und Export befinden sich jetzt direkt
+  unter der Player-Timeline; "✂ Schneiden" im Aufnahmen-Tab lädt die
+  Aufnahme in den Player
 - **Energieverwaltung**: Suspend wird blockiert, solange Timer anstehen oder
   eine Aufnahme läuft (logind-Inhibitor über dbus-fast, Fallback
   `systemd-inhibit`; Bildschirmschoner/Lockscreen bleiben erlaubt). Auf XFCE

@@ -1,5 +1,5 @@
-"""Hauptfenster: Senderliste | Tabs (EPG, Suche, Aufnahmen, Timer, Schnitt)
-über dem Player-Dock; Statusbar mit Online-/NTP-Anzeige."""
+"""Hauptfenster: Senderliste | Tabs (EPG, Suche, Aufnahmen, Timer)
+über dem Player-Dock (inkl. Schnitt); Statusbar mit Online-/NTP-Anzeige."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from ..models import Channel
 from .player.panel import PlayerPanel
 from .services import AppServices, run_bg
 from .views.channels_view import ChannelsView
-from .views.cut_view import CutView
 from .views.epg_view import EpgView
 from .views.recordings_view import RecordingsView
 from .views.search_view import SearchView
@@ -49,7 +48,7 @@ class MainWindow(QMainWindow):
         self.resize(1400, 900)
 
         # Player-Dock (unten)
-        self.player_panel = PlayerPanel()
+        self.player_panel = PlayerPanel(services)
         self.player = self.player_panel.player
         self.transport = self.player_panel.transport
         dock = QDockWidget('Player', self)
@@ -68,14 +67,12 @@ class MainWindow(QMainWindow):
         self.search_view = SearchView(services)
         self.recordings_view = RecordingsView(services)
         self.timers_view = TimersView(services)
-        self.cut_view = CutView(services, self.transport)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self.epg_view, 'Programm (EPG)')
         self.tabs.addTab(self.search_view, 'Suche')
         self.tabs.addTab(self.recordings_view, 'Aufnahmen')
         self.tabs.addTab(self.timers_view, 'Timer')
-        self.tabs.addTab(self.cut_view, 'Schnitt')
 
         splitter = QSplitter()
         splitter.addWidget(self.channels_view)
@@ -139,12 +136,11 @@ class MainWindow(QMainWindow):
         if not self.player.available:
             self.statusBar().showMessage('libmpv fehlt, Wiedergabe nicht möglich', 5000)
             return
-        self.transport.timeline.set_keyframes([])
-        self.player.play(path)
+        self.player_panel.play_file(path)
 
     def _open_cut(self, session_id: str) -> None:
-        self.tabs.setCurrentWidget(self.cut_view)
-        self.cut_view.load_session(session_id)
+        self.player_dock.raise_()
+        self.player_panel.load_session(session_id)
 
     # --- Status ---
 
