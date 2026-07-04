@@ -8,7 +8,7 @@ Hintergründe stehen in den [Erkenntnissen](erkenntnisse.md).
 
 1. [Installation & Start](#installation--start)
 2. [Die Oberfläche](#die-oberfläche)
-3. [Live-Vorschau und Sofortaufnahme](#live-vorschau-und-sofortaufnahme)
+3. [Livestream, Timeshift und Aufnahme](#livestream-timeshift-und-aufnahme)
 4. [Programm (EPG) und Timer](#programm-epg-und-timer)
 5. [Suche: Programm und Mediatheken](#suche-programm-und-mediatheken)
 6. [Aufnahmen verwalten und erweitern](#aufnahmen-verwalten-und-erweitern)
@@ -35,28 +35,66 @@ die GUI lädt sie beim Start automatisch.
 ## Die Oberfläche
 
 - **Links**: Senderliste mit Filterfeld, gruppiert nach ARD/ZDF/Dritte/
-  WDR Lokalzeit/ORF/SRF. Darunter Qualitätswahl und die Knöpfe
-  „▶ Vorschau" und „⏺ Aufnehmen".
-- **Mitte**: Tabs *Programm (EPG)*, *Suche*, *Aufnahmen*, *Timer*, *Schnitt*.
-- **Unten**: Player-Dock mit Zeitleiste (In-/Out-Marker, Keyframe-Ticks)
-  und Transportleiste (Play/Pause, ±5 s, Frame vor/zurück).
+  WDR Lokalzeit/ORF/SRF. Darunter der Knopf „▶ Livestream" (wechselt bei
+  laufender Wiedergabe zu „⏹ Livestream stoppen").
+- **Mitte**: Tabs *Programm (EPG)*, *Suche*, *Aufnahmen*, *Timer*.
+- **Unten**: Player-Dock, die zentrale Steuerfläche: Zeitleiste mit
+  In-/Out-Markern, Keyframe-Ticks, grüner Hinterlegung bereits
+  heruntergeladener Zeiträume und EPG-Streifen; Transportleiste
+  (Play/Pause, ±5 s, Frame vor/zurück, Stummschalten, Vollbild);
+  darunter je nach Modus die Schnitt- bzw. Aufnahme-Zeile und eine
+  Statuszeile mit Auflösung und Tonspur-Info. Der Knopf rechts oben im
+  Dock löst den Player als eigenes Fenster.
 - **Statusleiste**: Energie-Status („⏻ wachgehalten (2 Gründe)" bzw.
   Aufwach-Status, siehe [Energieverwaltung](#energieverwaltung)), NTP-Status
   (weicht die Systemuhr >2 s ab, erscheint eine rote Warnung) und
   Online-Indikator (rot = Netzausfall, Aufnahmen pausieren und setzen
   automatisch fort).
 
-## Live-Vorschau und Sofortaufnahme
+## Livestream, Timeshift und Aufnahme
 
-Sender in der Liste doppelklicken (oder „▶ Vorschau"), der Livestream läuft
-im eingebetteten Player. „⏺ Aufnehmen" startet sofort eine Aufnahme in der
-gewählten Qualität; sie erscheint im Tab *Aufnahmen* und läuft, bis sie dort
-mit „⏹ Stoppen" beendet wird.
+Sender in der Liste doppelklicken (oder „▶ Livestream"), der Stream läuft
+im eingebetteten Player. Im Hintergrund prüft das Programm per
+Rückwärts-Probing, wie weit die Segmente auf dem CDN zurückreichen, und
+schaltet dann auf **Timeshift** um: die Zeitleiste umfasst jetzt den ganzen
+verfügbaren Zeitraum (oft viele Stunden, siehe
+[Erkenntnisse](erkenntnisse.md#wie-weit-reichen-die-cdns-zurück)) und man
+kann frei in die Vergangenheit seeken. Dabei wird nichts heruntergeladen,
+mpv spielt direkt vom CDN. Orientierung:
 
-**Zu spät eingeschaltet?** Kein Problem: Aufnahme starten und anschließend im
-Tab *Aufnahmen* mit „⏪ Vorne erweitern" den verpassten Anfang nachladen -
-je nach Sender reicht das viele Stunden zurück (siehe
-[Erkenntnisse](erkenntnisse.md#wie-weit-reichen-die-cdns-zurück)).
+- Der **Hover-Tooltip** auf der Zeitleiste zeigt die tatsächliche
+  Ausstrahlungszeit (und die laufende Sendung) unter dem Mauszeiger.
+- Der **EPG-Streifen** unter der Leiste zeigt die Sendungen im Zeitraum.
+- **Grün hinterlegte** Bereiche sind bereits als Aufnahme auf der Platte.
+- „⇥ Live" springt zurück an die Live-Kante.
+
+**Aufnehmen aus dem Player**: Qualität und Tonspur wählen, optional
+„Aufzeichnen bis" setzen („+30 min" oder „Sendungsende" aus dem EPG),
+dann „⏺ Aufnehmen". Liegt die In-Marke (`I`) in der Vergangenheit, beginnt
+die Aufnahme rückwirkend dort: der bereits gesendete Teil wird über das
+Namensschema nachgeladen. Ohne „Aufzeichnen bis" läuft die Aufnahme, bis
+sie im Tab *Aufnahmen* mit „⏹ Stoppen" beendet wird.
+
+Sender ohne erkennbares Namensschema oder ohne Zeitstempel in der Playlist
+spielen normal live, nur ohne Rückspulen (Statusmeldung „Timeshift nicht
+verfügbar").
+
+### Tastenkürzel im Player
+
+Die Kürzel orientieren sich an mpv und greifen, sobald der Player den
+Fokus hat (ins Videobild klicken):
+
+| Taste | Wirkung |
+|---|---|
+| `Leertaste` | Pause/Weiter |
+| `←` / `→` | 5 s zurück/vor |
+| `↑` / `↓` | 60 s vor/zurück |
+| `,` / `.` | Frame zurück/vor |
+| `I` / `O` | In-/Out-Punkt setzen |
+| `M` | Stummschalten |
+| `9` / `0` | Lautstärke leiser/lauter |
+| `F` | Vollbild ein/aus |
+| `Esc` | Vollbild verlassen |
 
 ## Programm (EPG) und Timer
 
@@ -122,9 +160,17 @@ Jede Aufnahme liegt unter `~/Videos/mediathek-capture/sessions/<id>/`:
 `session.json` (Metadaten inkl. erkanntem URL-Schema), `segments_*.json`,
 `segments/video|audio/` (der Cache), `local_*.m3u8`, `preview.mkv`, `export/`.
 
+**Speicherverbrauch**: Heruntergeladen wird nur, was aufgenommen wird; die
+Live-/Timeshift-Wiedergabe streamt direkt vom CDN (im Cache-Verzeichnis
+entstehen dafür lediglich winzige Playlist-Textdateien unter
+`~/.cache/mediathek-capture/timeshift/`). Aufnahmen bleiben unbegrenzt
+liegen, bis sie mit „🗑 Löschen" entfernt werden; einen automatischen
+Ablauf gibt es bewusst nicht.
+
 ## Schneiden und Exportieren
 
-Im Tab *Schnitt* (erreichbar über ✂ bei einer Aufnahme):
+Der Schnitt findet direkt im Player statt (✂ bei einer Aufnahme lädt sie
+dorthin):
 
 1. Die Vorschau wird gebaut und im Player geöffnet; die Zeitleiste zeigt
    alle Keyframes als Ticks.
@@ -202,6 +248,8 @@ Alle Funktionen gibt es auch ohne GUI (`uv run mcap <befehl> --help`):
 mcap channels                     # Sender auflisten
 mcap info <sender>                # Qualitäten/Tonspuren zeigen
 mcap record <sender> -d 30m -q 720p [--audio-lang deu] [--until 21:45]
+mcap record-past <sender> --from 20:15 --to 21:45   # rückwirkend aufzeichnen
+mcap timeshift <sender>           # Timeshift-Playlist für mpv erzeugen
 mcap probe <sender> [--lookback 12h]     # CDN-Rückschau ermitteln
 mcap extend <session> --back 60m | --to 20:15 | --forward 10m
 mcap export <session> [-o datei.mkv]
@@ -233,6 +281,7 @@ Sessions per ID-Fragment (`Kurztest`).
 | `downloads_per_host` | 6 | parallele Segment-Downloads |
 | `probe_max_lookback_s` | 43200 | max. Rückschau beim Probing (12 h) |
 | `probe_window_k` | 3 | Lücken-Toleranzfenster (n±k) |
+| `timeshift_hold_back_segments` | 3 | Timeshift: Abstand zur Live-Kante (Segmente) |
 | `epg_ttl_s` | 21600 | EPG-Cache-Gültigkeit (6 h) |
 | `ntp_server` / `ntp_warn_offset_s` | pool.ntp.org / 2.0 | NTP-Prüfung |
 | `power_mode` | `inhibit` | `inhibit` / `sleep_wake` / `off` (siehe [Energieverwaltung](#energieverwaltung)) |

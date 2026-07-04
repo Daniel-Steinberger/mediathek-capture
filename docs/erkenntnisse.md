@@ -100,6 +100,44 @@ das gemeinsame Zeitfenster.
   aufrufen, wenn der Loop läuft (im Konstruktor via `QTimer.singleShot(0, …)`
   aufschieben).
 
+## Timeshift und Player-Umbau (2026-07-04)
+
+- **Timeshift ohne Download über eine generierte VOD-Playlist**: Aus dem
+  erkannten SegmentTemplate und dem Probing-Ergebnis wird eine lokale m3u8
+  erzeugt, die alle CDN-Segmente vom ältesten verfügbaren bis zur
+  Live-Kante mit absoluten https-URLs referenziert. mpv spielt daraus
+  direkt und kann über den ganzen Zeitraum seeken. Bewusst VOD +
+  explizites Neuschreiben (`refresh_timeshift`) statt einer
+  EVENT-Playlist: mpv lädt lokale Datei-Playlists nicht selbst nach, und
+  ein Hintergrund-Appender bräuchte Lifecycle-Management. Der Refresh
+  übernimmt zugleich rotierte Token-Queries.
+- Der ffmpeg-hls-Demuxer in mpv verweigert lokale Playlists mit
+  http(s)-Segmenten ohne
+  `demuxer-lavf-o=protocol_whitelist=file,http,https,tcp,tls,crypto,data`.
+- Bei getrennter Tonspur genügt eine lokale **Master-Playlist** mit
+  `EXT-X-MEDIA`-Audio-Gruppe und `EXT-X-STREAM-INF`; mpv kombiniert
+  Video- und Audio-Playlist selbst (kein Muxing nötig).
+- Da die generierte Playlist uniforme `EXTINF`-Dauern hat, ist die
+  Zuordnung Playlist-Position ↔ Wanduhr eine exakte Lineartransformation
+  (`time_at(pos) = start_time + pos`), Grundlage für Timeline-Tooltip,
+  EPG-Streifen und Aufnahme ab In-Marke.
+- **Einstiegsposition**: ein `seek()` direkt nach `play()` geht verloren,
+  solange mpv noch lädt; stattdessen die mpv-Option `start` vor dem
+  Abspielen setzen.
+- **mpv-Dauer hinkt der Live-Kante hinterher**: die Timeline nutzt die von
+  der TimeshiftSource gemeldete Dauer als Untergrenze
+  (`TransportBar.min_duration`).
+- **wid-Embedding und Vollbild**: Das native mpv-Fenster übersteht das
+  Floating des QDockWidget (Qt reparentet das native Window, die wid
+  bleibt gültig). Vollbild deshalb über das Dock
+  (`setFloating(True)` + `showFullScreen()`), niemals das MpvWidget
+  selbst umhängen. Fallback bei zickigen WMs:
+  `setWindowFlag(Qt.WindowType.Window, True)` vor `showFullScreen()`.
+- **Kein paralleler Backfill während einer laufenden Aufnahme**: der
+  LiveRecorder persistiert seine Segmentliste periodisch als Ganzes und
+  würde parallel ergänzte Alt-Segmente überschreiben; Backfill daher
+  sequenziell nach `recorder.run()` (wie bei den Timern).
+
 ## Energieverwaltung (validiert 2026-07-04)
 
 - **Wachhalten**: logind `Inhibit(what, who, why, mode)` auf dem System-Bus

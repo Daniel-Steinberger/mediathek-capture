@@ -1,6 +1,12 @@
 # Plan: Player-Umbau, Livestream-Timeshift, Schnitt-Konsolidierung
 
-> Status: in Umsetzung seit 2026-07-04, Etappenstand siehe Abschnitt Etappen.
+> Status: umgesetzt am 2026-07-04 (alle Etappen). Abweichung vom Plan:
+> kein `wait_for_backfill_anchor`/paralleler Backfill in Fall A, weil der
+> LiveRecorder seine Segmentliste als Ganzes persistiert und parallel
+> ergänzte Alt-Segmente überschreiben würde; der Backfill läuft wie bei
+> den Timern sequenziell nach Aufnahmeende. Die Ende-zu-Ende-Verifikation
+> auf dem Zielsystem (X11/XFCE, echte Sender) steht noch aus, siehe
+> Abschnitt Verifikation.
 
 ## Kontext
 
