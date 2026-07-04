@@ -31,6 +31,7 @@ class FakeMpv:
         self.volume = 100
         self.mute = False
         self.alang = None
+        self.start = 'none'
         FakeMpv.instances.append(self)
 
     def property_observer(self, name):
@@ -74,6 +75,10 @@ class TestMpvWidget:
         w.play('https://x/master.m3u8')
         assert backend.played == ['https://x/master.m3u8']
         assert backend.pause is False
+        assert backend.start == 'none'
+
+        w.play('/pfad/timeshift.m3u8', start_s=421.5)
+        assert backend.start == '421.500'
 
         w.toggle_pause()
         assert backend.pause is True

@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
 )
 
 from ..models import Channel
-from .player.modes import PlayerMode
 from .player.panel import PlayerPanel
 from .services import AppServices, run_bg
 from .views.channels_view import ChannelsView
@@ -125,7 +124,7 @@ class MainWindow(QMainWindow):
         if not self.player.available:
             self.statusBar().showMessage('libmpv fehlt, Vorschau nicht möglich', 5000)
             return
-        if self.player_panel.mode is PlayerMode.LIVE:
+        if self.player_panel.is_live_like:
             self.player_panel.stop_live()
             return
         self.statusBar().showMessage(f'Livestream: {channel.name}', 3000)

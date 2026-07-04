@@ -7,6 +7,14 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Timeshift im Player. Beim Start eines Livestreams wird im
+  Hintergrund per CDN-Probing ermittelt, wie weit Segmente in die
+  Vergangenheit reichen; danach lässt sich über die Timeline beliebig
+  zurückspulen ("⇥ Live" springt zurück an die Live-Kante). Die In-Marke
+  in der Vergangenheit wird beim Aufnehmen als Startzeitpunkt verwendet
+  (rückwirkender Download); "Sendungsende" setzt das Aufnahme-Ende aus
+  dem EPG. Ist kein Namensschema/Zeitanker erkennbar, läuft die normale
+  Live-Wiedergabe ohne Rückspulen weiter
 - GUI: Die Player-Timeline zeigt einen Hover-Tooltip mit der tatsächlichen
   Ausstrahlungszeit, hinterlegt bereits heruntergeladene Zeiträume grün und
   blendet unter der Leiste einen EPG-Streifen mit den Sendungen ein

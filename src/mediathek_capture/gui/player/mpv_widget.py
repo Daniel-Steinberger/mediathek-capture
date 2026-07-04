@@ -175,10 +175,13 @@ class MpvWidget(QWidget):
     def available(self) -> bool:
         return self.mpv is not None
 
-    def play(self, source: str) -> None:
+    def play(self, source: str, start_s: float | None = None) -> None:
         if not self.mpv:
             return
         self._current_source = source
+        # mpv-Option 'start': Einstiegsposition, bevor die Wiedergabe beginnt
+        # (ein seek() direkt nach play() ginge verloren, solange mpv lädt)
+        self.mpv.start = f'{start_s:.3f}' if start_s is not None else 'none'
         self.mpv.pause = False
         self.mpv.play(source)
 

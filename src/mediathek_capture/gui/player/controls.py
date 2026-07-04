@@ -228,6 +228,9 @@ class TransportBar(QWidget):
         layout.addLayout(buttons)
 
         self._duration = 0.0
+        # Untergrenze für die Timeline-Dauer: beim Timeshift ist die von der
+        # Quelle gemeldete Dauer maßgeblich, mpv hinkt der Live-Kante hinterher
+        self.min_duration = 0.0
         self.player.position_changed.connect(self._on_position, Qt.ConnectionType.QueuedConnection)
         self.player.duration_changed.connect(self._on_duration, Qt.ConnectionType.QueuedConnection)
 
@@ -236,5 +239,5 @@ class TransportBar(QWidget):
         self.time_label.setText(f'{fmt_time(pos)} / {fmt_time(self._duration)}')
 
     def _on_duration(self, dur: float) -> None:
-        self._duration = dur
-        self.timeline.set_duration(dur)
+        self._duration = max(dur, self.min_duration)
+        self.timeline.set_duration(self._duration)

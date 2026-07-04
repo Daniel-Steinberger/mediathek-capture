@@ -7,11 +7,12 @@ plans/2026-07-04-player-livestream-timeshift.md).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QLabel, QLineEdit, QVBoxLayout, QWidget
 
@@ -19,14 +20,21 @@ from ...ffmpeg.concat import build_preview
 from ...ffmpeg.cut import keyframe_cut, smart_cut
 from ...ffmpeg.runner import FfmpegError, keyframe_times
 from ...hls.playlist import load_master
-from ...models import Channel
+from ...models import Channel, EpgEntry
+from ...preview.coverage import session_coverage
+from ...preview.timeshift import TimeshiftSource, build_timeshift, epg_blocks, refresh_timeshift
 from ..services import AppServices, run_bg
 from .controls import TransportBar, fmt_time
 from .cut_bar import CutBar
 from .marks import MarksController
 from .modes import PlayerMode
 from .mpv_widget import MpvWidget
-from .timemap import FixedStartMapper, NoMapper
+from .timemap import FixedStartMapper, NoMapper, TimeshiftMapper
+
+log = logging.getLogger(__name__)
+
+TIMESHIFT_REFRESH_MS = 15_000
+LIVE_EDGE_BACKOFF_S = 10.0  # Einstieg kurz vor der Live-Kante
 
 
 class PlayerPanel(QWidget):
@@ -48,8 +56,15 @@ class PlayerPanel(QWidget):
         self.session_id: str | None = None
         self.preview_path: Path | None = None
         self._live_channel: Channel | None = None
+        self._timeshift: TimeshiftSource | None = None
+        self._epg_entries: list[EpgEntry] = []
         self._video_info = ''
         self._audio_info = ''
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setInterval(TIMESHIFT_REFRESH_MS)
+        self._refresh_timer.timeout.connect(
+            lambda: run_bg(self._refresh_timeshift(), self.cut_bar.status.setText)
+        )
 
         self.status_line = QLabel('')
         self.status_line.setStyleSheet('color: #909090;')
@@ -68,6 +83,8 @@ class PlayerPanel(QWidget):
         self.cut_bar.export_btn.clicked.connect(self._export)
         self.cut_bar.record_btn.clicked.connect(self._record_live)
         self.cut_bar.audio_box.currentIndexChanged.connect(self._on_audio_selected)
+        self.cut_bar.programme_end_btn.clicked.connect(self._until_programme_end)
+        self.cut_bar.live_edge_btn.clicked.connect(self._goto_live_edge)
         self.transport.fullscreen_toggled.connect(self.fullscreen_toggled)
         self.player.video_info_changed.connect(
             self._on_video_info, Qt.ConnectionType.QueuedConnection
@@ -149,19 +166,27 @@ class PlayerPanel(QWidget):
 
     # --- Modus ---
 
+    @property
+    def is_live_like(self) -> bool:
+        return self.mode in (PlayerMode.LIVE, PlayerMode.TIMESHIFT)
+
     def _set_mode(self, mode: PlayerMode) -> None:
-        was_live = self.mode is PlayerMode.LIVE
+        was_live = self.is_live_like
         self.mode = mode
         self.cut_bar.set_mode(mode)
-        if was_live != (mode is PlayerMode.LIVE):
-            self.live_state_changed.emit(mode is PlayerMode.LIVE)
+        if was_live != self.is_live_like:
+            self.live_state_changed.emit(self.is_live_like)
 
     def _reset_playback_context(self) -> None:
         self.session_id = None
         self.preview_path = None
         self._live_channel = None
+        self._timeshift = None
+        self._epg_entries = []
+        self._refresh_timer.stop()
         self.marks.clear()
         self.marks.set_keyframes([])
+        self.transport.min_duration = 0.0
         self.transport.timeline.set_keyframes([])
         self.transport.timeline.set_mapper(NoMapper())
         self.transport.timeline.set_downloaded_ranges([])
@@ -177,7 +202,7 @@ class PlayerPanel(QWidget):
         self.player.play(path)
 
     def play_live(self, channel: Channel) -> None:
-        """Livestream eines Senders abspielen; Tonspuren werden nachgeladen."""
+        """Livestream sofort abspielen; Timeshift wird im Hintergrund gebaut."""
         self._reset_playback_context()
         self._live_channel = channel
         self.cut_bar.info.setText(f'<b>{channel.name}</b>, Livestream')
@@ -185,10 +210,11 @@ class PlayerPanel(QWidget):
         self._set_mode(PlayerMode.LIVE)
         self.player.play(channel.master_url)
         run_bg(self._load_audio_options(channel), self.cut_bar.status.setText)
+        run_bg(self._start_timeshift(channel), self._timeshift_failed)
 
     def stop_live(self) -> None:
         self.player.stop()
-        self._live_channel = None
+        self._reset_playback_context()
         self.cut_bar.info.setText("Keine Aufnahme geladen, in 'Aufnahmen' auf ✂ Schneiden klicken.")
         self._set_mode(PlayerMode.IDLE)
 
@@ -198,6 +224,93 @@ class PlayerPanel(QWidget):
 
     def _on_audio_selected(self, _index: int) -> None:
         self.player.set_audio_language(self.cut_bar.audio_box.currentData())
+
+    # --- Timeshift ---
+
+    async def _start_timeshift(self, channel: Channel) -> None:
+        source = await build_timeshift(
+            self.services.client,
+            self.services.monitor,
+            self.services.cfg,
+            channel,
+            self.services.timeshift_dir(channel.id),
+            on_progress=lambda msg: self.cut_bar.status.setText(f'Timeshift: {msg}'),
+        )
+        current = self._live_channel
+        if current is None or current.id != channel.id:
+            return  # inzwischen gestoppt oder anderer Sender
+        self._timeshift = source
+        self._set_mode(PlayerMode.TIMESHIFT)
+        self.player.play(
+            str(source.playlist_path), start_s=max(0.0, source.duration_s - LIVE_EDGE_BACKOFF_S)
+        )
+        self._apply_timeshift_timeline()
+        self._refresh_timer.start()
+        self.cut_bar.status.setText(
+            f'Timeshift aktiv: {source.lookback_s / 3600:.1f} h Rückschau möglich'
+        )
+        await self._load_epg(source)
+
+    def _timeshift_failed(self, msg: str) -> None:
+        self.cut_bar.status.setText(
+            f'Timeshift nicht verfügbar ({msg}), Live-Wiedergabe ohne Rückspulen.'
+        )
+
+    def _apply_timeshift_timeline(self) -> None:
+        source = self._timeshift
+        assert source is not None
+        timeline = self.transport.timeline
+        timeline.set_mapper(TimeshiftMapper(source))
+        self.transport.min_duration = source.duration_s
+        timeline.set_duration(max(timeline.duration, source.duration_s))
+        ranges = [
+            (source.pos_for(r.start), source.pos_for(r.end))
+            for r in session_coverage(self.services.store, source.channel.id)
+        ]
+        timeline.set_downloaded_ranges([r for r in ranges if r[1] > r[0]])
+        timeline.set_epg_blocks(epg_blocks(self._epg_entries, source))
+
+    async def _load_epg(self, source: TimeshiftSource) -> None:
+        """EPG-Einträge für das Timeshift-Fenster laden (Fehler tolerieren)."""
+        entries: list[EpgEntry] = []
+        day = source.start_time.astimezone().date()
+        last = source.end_time.astimezone().date()
+        try:
+            while day <= last:
+                entries += await self.services.epg_cache.get_day(
+                    self.services.client, self.services.monitor, source.channel, day
+                )
+                day += timedelta(days=1)
+        except Exception:  # EPG ist optional, Timeshift funktioniert auch ohne
+            log.exception('EPG für Timeshift nicht ladbar')
+            return
+        self._epg_entries = entries
+        self._apply_timeshift_timeline()
+
+    async def _refresh_timeshift(self) -> None:
+        source = self._timeshift
+        if source is None:
+            return
+        self._timeshift = await refresh_timeshift(
+            self.services.client, self.services.monitor, self.services.cfg, source
+        )
+        self._apply_timeshift_timeline()
+
+    def _goto_live_edge(self) -> None:
+        source = self._timeshift
+        if source is None:
+            return
+        self.player.play(
+            str(source.playlist_path), start_s=max(0.0, source.duration_s - LIVE_EDGE_BACKOFF_S)
+        )
+
+    def _until_programme_end(self) -> None:
+        now = datetime.now().astimezone()
+        entry = next((e for e in self._epg_entries if e.start <= now < e.end), None)
+        if entry is None:
+            self.cut_bar.status.setText('Keine EPG-Daten zur laufenden Sendung.')
+            return
+        self.cut_bar.set_until(entry.end.astimezone())
 
     def load_session(self, session_id: str) -> None:
         self._reset_playback_context()
@@ -259,7 +372,11 @@ class PlayerPanel(QWidget):
     # --- Aufnahme aus dem Player (Livestream) ---
 
     def _recording_start_time(self) -> datetime:
-        """Aufnahmestart; ohne Zeit-Mapper (reiner Live-Modus) zählt 'jetzt'."""
+        """In-Marke als Aufnahmestart; ohne Marke oder Zeit-Mapper zählt 'jetzt'."""
+        if self.mark_in is not None:
+            wall = self.transport.timeline.mapper.wall_time_for(self.mark_in)
+            if wall is not None:
+                return wall
         return datetime.now().astimezone()
 
     def _record_live(self) -> None:

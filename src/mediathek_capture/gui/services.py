@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Coroutine
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
@@ -60,6 +61,10 @@ class AppServices(QObject):
         self._timer_stop = asyncio.Event()
         self._timer_task: asyncio.Task | None = None
         self._power_task: asyncio.Task | None = None
+
+    def timeshift_dir(self, channel_id: str) -> Path:
+        """Ablage der (winzigen) Timeshift-Playlists eines Senders."""
+        return cache_dir() / 'timeshift' / channel_id
 
     def start_background(self) -> None:
         """Timer-Daemon und Energieverwaltung innerhalb der GUI starten."""

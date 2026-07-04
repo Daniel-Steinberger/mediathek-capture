@@ -86,6 +86,10 @@ class CutBar(QWidget):
         self.plus30_btn = QPushButton('+30 min')
         self.plus30_btn.setToolTip('Aufzeichnen bis in 30 Minuten')
         self.plus30_btn.clicked.connect(self._until_plus_30)
+        self.programme_end_btn = QPushButton('Sendungsende')
+        self.programme_end_btn.setToolTip('Aufzeichnen bis zum Ende der laufenden Sendung (EPG)')
+        self.live_edge_btn = QPushButton('⇥ Live')
+        self.live_edge_btn.setToolTip('Zum Live-Ende springen')
         self.record_btn = QPushButton('⏺ Aufnehmen')
 
         self.live_row = QWidget()
@@ -97,7 +101,9 @@ class CutBar(QWidget):
         live_lay.addWidget(self.until_check)
         live_lay.addWidget(self.until_edit)
         live_lay.addWidget(self.plus30_btn)
+        live_lay.addWidget(self.programme_end_btn)
         live_lay.addStretch(1)
+        live_lay.addWidget(self.live_edge_btn)
         live_lay.addWidget(self.record_btn)
 
         self.status = QLabel('')
@@ -130,9 +136,12 @@ class CutBar(QWidget):
         assert isinstance(value, datetime)
         return value.astimezone()
 
+    def set_until(self, dt: datetime) -> None:
+        self.until_check.setChecked(True)
+        self.until_edit.setDateTime(_to_qdatetime(dt))
+
     def _until_plus_30(self) -> None:
         target = (datetime.now().astimezone() + timedelta(minutes=30)).replace(
             second=0, microsecond=0
         )
-        self.until_check.setChecked(True)
-        self.until_edit.setDateTime(_to_qdatetime(target))
+        self.set_until(target)

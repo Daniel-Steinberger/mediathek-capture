@@ -66,7 +66,7 @@ class TestMainWindow:
 
     def test_toggle_live_starts_and_stops(self, window, fake_mpv):
         window._toggle_live(zdf_channel())
-        assert fake_mpv.instances[0].played[-1] == zdf_channel().master_url
+        assert fake_mpv.instances[0].played[0] == zdf_channel().master_url
         assert 'stoppen' in window.channels_view.live_btn.text()
         window._toggle_live(zdf_channel())  # zweiter Klick stoppt
         assert 'stop' in fake_mpv.instances[0].commands

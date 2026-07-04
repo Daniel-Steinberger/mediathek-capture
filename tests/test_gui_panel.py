@@ -105,17 +105,26 @@ class TestPlayerPanel:
         panel.transport.fullscreen_btn.click()
         assert toggles == [True]
 
-    def test_play_live_populates_audio_and_mode(self, panel, fake_mpv, gui_services):
+    def test_play_live_upgrades_to_timeshift(self, panel, fake_mpv, gui_services):
         from mediathek_capture.gui.player.modes import PlayerMode
+        from mediathek_capture.gui.player.timemap import TimeshiftMapper
 
         states = []
         panel.live_state_changed.connect(states.append)
         panel.play_live(zdf_channel())
-        assert panel.mode is PlayerMode.LIVE
-        assert states == [True]
-        assert fake_mpv.instances[0].played[-1] == zdf_channel().master_url
+
+        backend = fake_mpv.instances[0]
+        # erst die Live-URL, dann (Timeshift fertig) die lokale Playlist
+        assert backend.played[0] == zdf_channel().master_url
+        assert backend.played[-1].endswith('.m3u8') and 'timeshift' in backend.played[-1]
+        assert backend.start != 'none'  # Einstieg nahe der Live-Kante
+        assert panel.mode is PlayerMode.TIMESHIFT
+        assert states == [True]  # LIVE -> TIMESHIFT bleibt "läuft"
         assert panel.cut_bar.live_row.isVisibleTo(panel)
         assert not panel.cut_bar.export_row.isVisibleTo(panel)
+        assert isinstance(panel.transport.timeline.mapper, TimeshiftMapper)
+        assert panel._refresh_timer.isActive()
+        assert 'Timeshift aktiv' in panel.cut_bar.status.text()
         # Audio-Combo wurde aus der Master-Playlist (FakeCdn: Deutsch/de) befüllt
         labels = [
             panel.cut_bar.audio_box.itemText(i) for i in range(panel.cut_bar.audio_box.count())
@@ -125,7 +134,130 @@ class TestPlayerPanel:
         panel.stop_live()
         assert panel.mode is PlayerMode.IDLE
         assert states == [True, False]
-        assert 'stop' in fake_mpv.instances[0].commands
+        assert not panel._refresh_timer.isActive()
+        assert 'stop' in backend.commands
+
+    def test_timeshift_unavailable_falls_back_to_live(self, panel, fake_mpv, monkeypatch):
+        from mediathek_capture.gui.player.modes import PlayerMode
+        from mediathek_capture.preview.timeshift import TimeshiftUnavailable
+
+        async def boom(*a, **kw):
+            raise TimeshiftUnavailable('kein Zeitanker')
+
+        monkeypatch.setattr(panel_mod, 'build_timeshift', boom)
+        panel.play_live(zdf_channel())
+        assert panel.mode is PlayerMode.LIVE
+        assert 'Timeshift nicht verfügbar' in panel.cut_bar.status.text()
+        assert fake_mpv.instances[0].played[-1] == zdf_channel().master_url
+
+    def test_timeshift_discarded_after_stop(self, panel, monkeypatch):
+        """Baut der Timeshift fertig, nachdem gestoppt wurde, wird er verworfen."""
+        from mediathek_capture.gui.player.modes import PlayerMode
+
+        real_build = panel_mod.build_timeshift
+
+        async def build_then_pretend_stopped(*a, **kw):
+            source = await real_build(*a, **kw)
+            panel._live_channel = None  # Nutzer hat inzwischen gestoppt
+            return source
+
+        monkeypatch.setattr(panel_mod, 'build_timeshift', build_then_pretend_stopped)
+        panel.play_live(zdf_channel())
+        assert panel.mode is PlayerMode.LIVE  # kein Umschalten auf TIMESHIFT
+        assert panel._timeshift is None
+
+    def test_refresh_timeshift_extends_duration(self, panel, gui_services):
+        import asyncio
+
+        panel.play_live(zdf_channel())
+        source = panel._timeshift
+        assert source is not None
+        old_duration = source.duration_s
+        gui_services.cdn.advance(5)
+        asyncio.run(panel._refresh_timeshift())
+        assert panel._timeshift is not None
+        assert panel._timeshift.duration_s == old_duration + 5 * 4
+        assert panel.transport.min_duration == panel._timeshift.duration_s
+
+    def test_refresh_without_source_is_noop(self, panel):
+        import asyncio
+
+        asyncio.run(panel._refresh_timeshift())  # kein Timeshift aktiv -> no-op
+
+    def test_goto_live_edge_replays_near_end(self, panel, fake_mpv):
+        panel._goto_live_edge()  # ohne Timeshift -> no-op
+        panel.play_live(zdf_channel())
+        backend = fake_mpv.instances[0]
+        plays_before = len(backend.played)
+        panel.cut_bar.live_edge_btn.click()
+        assert len(backend.played) == plays_before + 1
+        assert backend.start != 'none'
+
+    def test_epg_blocks_and_programme_end(self, panel, gui_services, monkeypatch):
+        from datetime import datetime, timedelta
+
+        from mediathek_capture.models import EpgEntry
+
+        now = datetime.now().astimezone()
+
+        async def fake_get_day(client, monitor, channel, day, force=False):
+            return [
+                EpgEntry(
+                    provider='zdf',
+                    channel_id='zdf',
+                    start=now - timedelta(minutes=10),
+                    end=now + timedelta(minutes=20),
+                    title='Laufende Sendung',
+                )
+            ]
+
+        monkeypatch.setattr(gui_services.epg_cache, 'get_day', fake_get_day)
+        panel.play_live(zdf_channel())
+        assert panel._epg_entries  # EPG geladen
+
+        panel.cut_bar.programme_end_btn.click()
+        assert panel.cut_bar.until_check.isChecked()
+        until = panel.cut_bar.until_datetime()
+        assert until is not None
+        # QDateTimeEdit hat Minutenauflösung
+        assert abs((until - (now + timedelta(minutes=20))).total_seconds()) < 60
+
+    def test_programme_end_without_epg(self, panel):
+        panel._until_programme_end()
+        assert 'Keine EPG-Daten' in panel.cut_bar.status.text()
+
+    def test_epg_errors_are_tolerated(self, panel, gui_services, monkeypatch):
+        async def failing_get_day(*a, **kw):
+            raise RuntimeError('EPG kaputt')
+
+        monkeypatch.setattr(gui_services.epg_cache, 'get_day', failing_get_day)
+        panel.play_live(zdf_channel())
+        assert panel._epg_entries == []
+        assert 'Timeshift aktiv' in panel.cut_bar.status.text()
+
+    def test_mark_without_mapper_falls_back_to_now(self, panel):
+        from datetime import datetime
+
+        panel.mark_in = 42.0  # kein Mapper installiert (IDLE)
+        start = panel._recording_start_time()
+        assert abs((start - datetime.now().astimezone()).total_seconds()) < 5
+
+    def test_record_uses_mark_in_wall_time(self, panel, monkeypatch):
+        from types import SimpleNamespace
+
+        calls = {}
+
+        async def fake_start(channel, start, end=None, quality='best', audio_language=None):
+            calls['start'] = start
+            return SimpleNamespace(id='S1')
+
+        monkeypatch.setattr(panel.services, 'start_past_recording', fake_start)
+        panel.play_live(zdf_channel())
+        source = panel._timeshift
+        assert source is not None
+        panel.mark_in = 42.0
+        panel._record_live()
+        assert calls['start'] == source.time_at(42.0)
 
     def test_audio_selection_reaches_player(self, panel, fake_mpv):
         from mediathek_capture.models import Rendition
