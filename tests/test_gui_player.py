@@ -72,6 +72,11 @@ class TestMpvWidget:
         assert w.available
         backend = fake_mpv.instances[0]
 
+        # demuxer-lavf-o ist eine Key-Value-Liste: Werte mit Kommas müssen
+        # gequotet sein, sonst lehnt libmpv die Option ab (Fehlercode -7)
+        whitelist = backend.kwargs['demuxer_lavf_o']
+        assert whitelist == 'protocol_whitelist="file,http,https,tcp,tls,crypto,data"'
+
         w.play('https://x/master.m3u8')
         assert backend.played == ['https://x/master.m3u8']
         assert backend.pause is False

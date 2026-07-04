@@ -106,8 +106,10 @@ class MpvWidget(QWidget):
             osc=False,
             hr_seek='yes',
             force_seekable='yes',
-            # Timeshift: lokale m3u8 mit absoluten https-Segment-URLs
-            demuxer_lavf_o='protocol_whitelist=file,http,https,tcp,tls,crypto,data',
+            # Timeshift: lokale m3u8 mit absoluten https-Segment-URLs.
+            # demuxer-lavf-o ist eine Key-Value-Liste; der Wert MUSS gequotet
+            # sein, sonst zerlegen die Kommas ihn in ungültige Einträge
+            demuxer_lavf_o='protocol_whitelist="file,http,https,tcp,tls,crypto,data"',
         )
 
         @self.mpv.property_observer('time-pos')

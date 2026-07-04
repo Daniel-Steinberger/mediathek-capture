@@ -113,7 +113,10 @@ das gemeinsame Zeitfenster.
   übernimmt zugleich rotierte Token-Queries.
 - Der ffmpeg-hls-Demuxer in mpv verweigert lokale Playlists mit
   http(s)-Segmenten ohne
-  `demuxer-lavf-o=protocol_whitelist=file,http,https,tcp,tls,crypto,data`.
+  `demuxer-lavf-o=protocol_whitelist="file,http,https,tcp,tls,crypto,data"`.
+  Achtung: `demuxer-lavf-o` ist eine Key-Value-Liste, der Wert muss wegen
+  der Kommas **gequotet** werden, sonst lehnt libmpv die Option beim Init
+  mit `Invalid value` (Fehlercode -7) ab und `mpv.MPV(...)` wirft.
 - Bei getrennter Tonspur genügt eine lokale **Master-Playlist** mit
   `EXT-X-MEDIA`-Audio-Gruppe und `EXT-X-STREAM-INF`; mpv kombiniert
   Video- und Audio-Playlist selbst (kein Muxing nötig).
