@@ -43,6 +43,22 @@ class TestMainWindow:
         titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
         assert titles == ['Programm (EPG)', 'Suche', 'Aufnahmen', 'Timer', 'Schnitt']
 
+    def test_dock_float_button_has_tooltip(self, window):
+        from PySide6.QtWidgets import QAbstractButton
+
+        btn = window.player_dock.findChild(QAbstractButton, 'qt_dockwidget_floatbutton')
+        assert btn is not None
+        assert btn.toolTip() == 'Playerfenster lösen'
+
+    def test_tooltip_helper_without_button(self, qtbot):
+        from PySide6.QtWidgets import QLabel
+
+        from mediathek_capture.gui.main_window import _tooltip_float_button
+
+        w = QLabel()
+        qtbot.addWidget(w)
+        _tooltip_float_button(w)  # kein Knopf vorhanden -> no-op
+
     def test_power_label_shows_status(self, window):
         assert window.power_label.text() == 'Suspend erlaubt'
         window.services.power_status_changed.emit('⏻ wachgehalten (1 Grund)')

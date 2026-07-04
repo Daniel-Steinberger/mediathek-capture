@@ -7,6 +7,8 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Der Knopf zum Lösen des Playerfensters (Dock) hat jetzt einen
+  Tooltip ("Playerfenster lösen")
 - **Energieverwaltung**: Suspend wird blockiert, solange Timer anstehen oder
   eine Aufnahme läuft (logind-Inhibitor über dbus-fast, Fallback
   `systemd-inhibit`; Bildschirmschoner/Lockscreen bleiben erlaubt). Auf XFCE

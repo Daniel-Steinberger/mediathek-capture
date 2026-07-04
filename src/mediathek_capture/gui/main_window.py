@@ -8,18 +8,17 @@ import logging
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QDockWidget,
     QLabel,
     QMainWindow,
     QSplitter,
     QTabWidget,
-    QVBoxLayout,
     QWidget,
 )
 
 from ..models import Channel
-from .player.controls import TransportBar
-from .player.mpv_widget import MpvWidget
+from .player.panel import PlayerPanel
 from .services import AppServices, run_bg
 from .views.channels_view import ChannelsView
 from .views.cut_view import CutView
@@ -31,6 +30,17 @@ from .views.timers_view import TimersView
 log = logging.getLogger(__name__)
 
 
+def _tooltip_float_button(widget: QWidget) -> None:
+    """Setzt einen Tooltip auf Qts eingebauten Dock-Float-Knopf.
+
+    Der interne Objektname ist seit Qt 4 stabil; fehlt der Knopf in einem
+    Style, bleibt der Aufruf folgenlos.
+    """
+    btn = widget.findChild(QAbstractButton, 'qt_dockwidget_floatbutton')
+    if btn is not None:
+        btn.setToolTip('Playerfenster lösen')
+
+
 class MainWindow(QMainWindow):
     def __init__(self, services: AppServices) -> None:
         super().__init__()
@@ -39,20 +49,18 @@ class MainWindow(QMainWindow):
         self.resize(1400, 900)
 
         # Player-Dock (unten)
-        self.player = MpvWidget()
-        self.transport = TransportBar(self.player)
-        player_box = QWidget()
-        pv = QVBoxLayout(player_box)
-        pv.setContentsMargins(4, 4, 4, 4)
-        pv.addWidget(self.player, 1)
-        pv.addWidget(self.transport)
+        self.player_panel = PlayerPanel()
+        self.player = self.player_panel.player
+        self.transport = self.player_panel.transport
         dock = QDockWidget('Player', self)
-        dock.setWidget(player_box)
+        dock.setWidget(self.player_panel)
         dock.setFeatures(
             QDockWidget.DockWidgetFeature.DockWidgetMovable
             | QDockWidget.DockWidgetFeature.DockWidgetFloatable
         )
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
+        self.player_dock = dock
+        _tooltip_float_button(dock)
 
         # Views
         self.channels_view = ChannelsView()
