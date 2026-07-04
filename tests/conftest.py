@@ -377,6 +377,7 @@ def gui_services(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(services_mod, 'cache_dir', lambda: tmp_path / 'cache')
     monkeypatch.setattr(timers_mod, 'timers_path', lambda: tmp_path / 'timers.json')
     monkeypatch.setattr(services_mod, 'create_power_manager', make_fake_power)
+    monkeypatch.setattr(services_mod, 'save_config', lambda cfg: None)
     monkeypatch.setattr(
         services_mod,
         'make_client',

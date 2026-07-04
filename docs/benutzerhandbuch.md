@@ -68,9 +68,18 @@ mpv spielt direkt vom CDN. Orientierung:
 - Der **Hover-Tooltip** auf der Zeitleiste zeigt die tatsächliche
   Ausstrahlungszeit (und die laufende Sendung) unter dem Mauszeiger.
 - Der **EPG-Streifen** unter der Leiste zeigt die Sendungen im Zeitraum.
-- **Grün hinterlegte** Bereiche sind bereits als Aufnahme auf der Platte.
+- **Grün hinterlegte** Bereiche liegen bereits lokal vor: als Aufnahme
+  oder (bei aktivem Cache-Modus) im Timeshift-Cache.
 - „⇥ Live" (oder ein Klick ans Ende der Zeitleiste) wechselt zurück zum
   echten Livestream.
+
+**Cache-Modus** (Häkchen „Cache" in der Player-Steuerung, persistent):
+Beim Schauen werden die gerade laufenden bzw. angesehenen Segmente lokal
+gespeichert (`~/.cache/mediathek-capture/timeshift-cache/`, ein Cache pro
+Sender). Spult man später zurück, um z.B. den Anfang einer Sendung zu
+finden, und startet dort eine Aufnahme, werden die bereits gecachten
+Segmente in die Aufnahme kopiert statt erneut geladen. Ohne Häkchen wird
+weiterhin nichts heruntergeladen.
 
 **Aufnehmen aus dem Player**: Qualität und Tonspur wählen, optional
 „Aufzeichnen bis" setzen („+30 min" oder „Sendungsende" aus dem EPG),
@@ -293,6 +302,7 @@ Sessions per ID-Fragment (`Kurztest`).
 | `probe_max_lookback_s` | 43200 | max. Rückschau beim Probing (12 h) |
 | `probe_window_k` | 3 | Lücken-Toleranzfenster (n±k) |
 | `timeshift_hold_back_segments` | 3 | Timeshift: Abstand zur Live-Kante (Segmente) |
+| `timeshift_cache` | false | Beim Schauen Segmente lokal cachen (siehe Cache-Modus) |
 | `epg_ttl_s` | 21600 | EPG-Cache-Gültigkeit (6 h) |
 | `ntp_server` / `ntp_warn_offset_s` | pool.ntp.org / 2.0 | NTP-Prüfung |
 | `power_mode` | `inhibit` | `inhibit` / `sleep_wake` / `off` (siehe [Energieverwaltung](#energieverwaltung)) |

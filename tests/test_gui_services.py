@@ -84,6 +84,44 @@ class TestRecordingFlow:
         segs = services.store.load_segments(session.id, 'video')
         assert min(segs) == 995  # Anfang rückwirkend ergänzt
 
+    def test_past_recording_seeds_from_cache(self, gui_services, tmp_path):
+        """Cache-Modus: bereits gecachte Segmente werden nicht erneut geladen."""
+        import asyncio
+
+        from mediathek_capture.preview.timeshift import build_timeshift
+
+        services = gui_services
+        cdn = services.cdn
+        services.cfg.timeshift_cache = True
+
+        async def scenario():
+            source = await build_timeshift(
+                services.client,
+                services.monitor,
+                services.cfg,
+                zdf_channel(),
+                tmp_path / 'ts',
+            )
+            await services.timeshift_cache.prefetch(
+                source,
+                services.client,
+                services.monitor,
+                services.cfg,
+                source.pos_for(cdn.seg_time(1004)),
+            )
+            cdn.requests.clear()
+            session = await services.start_past_recording(
+                zdf_channel(), start=cdn.seg_time(1002), end=cdn.seg_time(1006)
+            )
+            await asyncio.gather(*services._recorder_tasks)
+            return session
+
+        session = asyncio.run(scenario())
+        assert services.store.load(session.id).status == 'complete'
+        fetched = [r for r in cdn.requests if 'GET' in r and '/video-1080/seg_' in r]
+        for n in range(1002, 1006):  # geseedete Segmente nicht erneut geholt
+            assert not any(f'seg_{n:08d}' in r for r in fetched)
+
     def test_stop_recording(self, gui_services):
         services = gui_services
         services.cdn.endlist = False

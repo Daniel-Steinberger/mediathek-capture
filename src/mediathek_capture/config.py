@@ -26,6 +26,9 @@ class AppConfig(BaseModel):
     probe_window_k: int = 3
     # Timeshift-Vorschau: Abstand zur Live-Kante (frische Segmente können 404 sein)
     timeshift_hold_back_segments: int = 3
+    # Timeshift-Cache: beim Schauen Segmente lokal speichern (spätere
+    # Aufnahmen über denselben Zeitraum laden sie nicht erneut)
+    timeshift_cache: bool = False
     # EPG
     epg_ttl_s: int = 6 * 3600
     # NTP

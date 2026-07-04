@@ -89,6 +89,8 @@ class PlayerPanel(QWidget):
         self.cut_bar.export_btn.clicked.connect(self._export)
         self.cut_bar.record_btn.clicked.connect(self._record_live)
         self.cut_bar.audio_box.currentIndexChanged.connect(self._on_audio_selected)
+        self.cut_bar.cache_check.setChecked(services.cfg.timeshift_cache)
+        self.cut_bar.cache_check.toggled.connect(services.set_timeshift_cache)
         self.cut_bar.programme_end_btn.clicked.connect(self._until_programme_end)
         self.cut_bar.live_edge_btn.clicked.connect(self._goto_live_edge)
         self.transport.relative_seek_handler = self._seek_relative
@@ -364,10 +366,9 @@ class PlayerPanel(QWidget):
         timeline.set_mapper(TimeshiftMapper(source))
         self.transport.min_duration = source.duration_s
         timeline.set_duration(max(timeline.duration, source.duration_s))
-        ranges = [
-            (source.pos_for(r.start), source.pos_for(r.end))
-            for r in session_coverage(self.services.store, source.channel.id)
-        ]
+        coverage = session_coverage(self.services.store, source.channel.id)
+        coverage += self.services.timeshift_cache.coverage(source.channel.id)
+        ranges = [(source.pos_for(r.start), source.pos_for(r.end)) for r in coverage]
         timeline.set_downloaded_ranges([r for r in ranges if r[1] > r[0]])
         timeline.set_epg_blocks(epg_blocks(self._epg_entries, source))
 
@@ -395,6 +396,17 @@ class PlayerPanel(QWidget):
         self._timeshift = await refresh_timeshift(
             self.services.client, self.services.monitor, self.services.cfg, source
         )
+        if self.services.cfg.timeshift_cache:
+            try:
+                await self.services.timeshift_cache.prefetch(
+                    self._timeshift,
+                    self.services.client,
+                    self.services.monitor,
+                    self.services.cfg,
+                    self._current_pos(),
+                )
+            except Exception:  # Cache ist optional, Wiedergabe läuft weiter
+                log.exception('Timeshift-Cache: Prefetch fehlgeschlagen')
         self._apply_timeshift_timeline()
         if not self._timeshift_playing:
             self._anchor_live_position()

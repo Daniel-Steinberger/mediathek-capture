@@ -7,6 +7,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Optionaler Timeshift-Cache (Häkchen "Cache" in der Player-Steuerung,
+  Option `timeshift_cache`): beim Schauen werden die Segmente lokal
+  gespeichert und in der Timeline grün hinterlegt; eine spätere Aufnahme
+  über denselben Zeitraum übernimmt sie per Kopie statt sie erneut zu
+  laden. Bei Qualitätswechsel wird der Cache des Senders verworfen
 - GUI: Die Konsole bleibt bei `mcap gui` leer. Python-Logging,
   Qt-Meldungen (z.B. DBus-/Theme-Warnungen) und stderr-Ausgaben von
   C-Bibliotheken (libmpv/ffmpeg, z.B. "Cannot load libcuda.so.1") landen

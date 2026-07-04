@@ -77,6 +77,11 @@ class CutBar(QWidget):
         self.quality_box.addItems(list(QUALITIES))
         self.audio_box = QComboBox()
         self.audio_box.addItem('Ton: Standard', None)
+        self.cache_check = QCheckBox('Cache')
+        self.cache_check.setToolTip(
+            'Beim Schauen die Segmente lokal speichern; eine spätere Aufnahme\n'
+            'über denselben Zeitraum lädt sie nicht erneut herunter'
+        )
         self.until_check = QCheckBox('Aufzeichnen bis')
         self.until_edit = QDateTimeEdit()
         self.until_edit.setCalendarPopup(True)
@@ -98,6 +103,7 @@ class CutBar(QWidget):
         live_lay.addWidget(QLabel('Qualität:'))
         live_lay.addWidget(self.quality_box)
         live_lay.addWidget(self.audio_box)
+        live_lay.addWidget(self.cache_check)
         live_lay.addWidget(self.until_check)
         live_lay.addWidget(self.until_edit)
         live_lay.addWidget(self.plus30_btn)

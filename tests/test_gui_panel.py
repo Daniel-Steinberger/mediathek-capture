@@ -330,6 +330,44 @@ class TestPlayerPanel:
         asyncio.run(panel._refresh_timeshift())
         assert panel.transport.position_offset == offset  # kein Neu-Ankern nötig
 
+    def test_cache_checkbox_persists_setting(self, panel, gui_services, monkeypatch):
+        saved = []
+        monkeypatch.setattr(
+            'mediathek_capture.gui.services.save_config', lambda cfg: saved.append(cfg)
+        )
+        assert not panel.cut_bar.cache_check.isChecked()  # Default aus
+        panel.cut_bar.cache_check.setChecked(True)
+        assert gui_services.cfg.timeshift_cache
+        assert saved  # Einstellung wurde persistiert
+        panel.cut_bar.cache_check.setChecked(False)
+        assert not gui_services.cfg.timeshift_cache
+
+    def test_refresh_prefetches_into_cache_and_colors_timeline(self, panel, gui_services):
+        import asyncio
+
+        gui_services.cfg.timeshift_cache = True
+        panel.play_live(zdf_channel())
+        assert panel._timeshift is not None
+        asyncio.run(panel._refresh_timeshift())
+
+        # Segmente liegen im kanalweisen Cache ...
+        cache_segs = gui_services.timeshift_cache.store.load_segments('zdf', 'video')
+        assert cache_segs and all(s.state == 'done' for s in cache_segs.values())
+        # ... und die Timeline hinterlegt den gecachten Bereich
+        assert panel.transport.timeline.downloaded_ranges
+
+    def test_refresh_tolerates_cache_errors(self, panel, gui_services, monkeypatch):
+        import asyncio
+
+        gui_services.cfg.timeshift_cache = True
+        panel.play_live(zdf_channel())
+
+        async def boom(*a, **kw):
+            raise RuntimeError('Cache kaputt')
+
+        monkeypatch.setattr(gui_services.timeshift_cache, 'prefetch', boom)
+        asyncio.run(panel._refresh_timeshift())  # Wiedergabe läuft weiter
+
     def test_refresh_without_source_is_noop(self, panel):
         import asyncio
 

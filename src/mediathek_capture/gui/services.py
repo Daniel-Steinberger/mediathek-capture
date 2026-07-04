@@ -11,12 +11,13 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
-from ..config import AppConfig, load_config
+from ..config import AppConfig, load_config, save_config
 from ..epg.cache import EpgCache
 from ..hls.playlist import load_master, pick_renditions
 from ..models import Channel, RecordingSession
 from ..net import ConnectivityMonitor, make_client
 from ..power.manager import create_power_manager
+from ..preview.cache import TimeshiftCache, seed_from_cache
 from ..recorder.live import LiveRecorder
 from ..recorder.past import record_from_past
 from ..recorder.session import SessionStore
@@ -43,6 +44,7 @@ class AppServices(QObject):
         self.monitor.on_state_change.append(self.connectivity_changed.emit)
         self.store = SessionStore(self.cfg.recordings_path)
         self.epg_cache = EpgCache(cache_dir() / 'epg.sqlite', self.cfg.epg_ttl_s)
+        self.timeshift_cache = TimeshiftCache(cache_dir() / 'timeshift-cache')
         self.power = create_power_manager(self.cfg)
         self.power.on_status_changed.append(
             lambda: self.power_status_changed.emit(self.power.summary())
@@ -61,6 +63,11 @@ class AppServices(QObject):
         self._timer_stop = asyncio.Event()
         self._timer_task: asyncio.Task | None = None
         self._power_task: asyncio.Task | None = None
+
+    def set_timeshift_cache(self, enabled: bool) -> None:
+        """Timeshift-Cache umschalten und in der Konfiguration persistieren."""
+        self.cfg.timeshift_cache = enabled
+        save_config(self.cfg)
 
     def timeshift_dir(self, channel_id: str) -> Path:
         """Ablage der (winzigen) Timeshift-Playlists eines Senders."""
@@ -140,6 +147,14 @@ class AppServices(QObject):
             target_start=start,
             target_end=end,
         )
+        if self.cfg.timeshift_cache:
+            seed_from_cache(
+                self.timeshift_cache,
+                session,
+                self.store,
+                start,
+                end or datetime.now().astimezone(),
+            )
         self.power.recording_started(session.id)
 
         async def _run() -> None:
