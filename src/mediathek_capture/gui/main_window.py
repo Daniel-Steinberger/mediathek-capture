@@ -165,10 +165,13 @@ class MainWindow(QMainWindow):
         xfwm4 verweigert _NET_WM_STATE_FULLSCREEN für schwebende
         Dock-Fenster, und QDockWidget verwaltet seine Window-Flags intern
         (direkte Flag-Manipulation ist unzuverlässig). Deshalb wandert das
-        PlayerPanel in ein rahmenloses Fenster in Bildschirmgröße und
-        danach zurück ins Dock; Qt erhält dabei das native mpv-Fenster
-        (wie beim Floating des Docks). 'vollbild' blendet zusätzlich alle
-        Bedienelemente aus.
+        PlayerPanel in ein eigenes Fenster und danach zurück ins Dock; Qt
+        erhält dabei das native mpv-Fenster (wie beim Floating des Docks).
+
+        'maximiert' = rahmenlos in Bildschirmgröße, Bedienelemente bleiben;
+        das Desktop-Panel (Taskleiste) bleibt darüber sichtbar.
+        'vollbild' = echtes WM-Vollbild (showFullScreen) über allem, ohne
+        Bedienelemente, wie bei mpv.
         """
         if mode == self._player_view:
             return
@@ -188,11 +191,28 @@ class MainWindow(QMainWindow):
             layout = QVBoxLayout(fs)
             layout.setContentsMargins(0, 0, 0, 0)
             layout.addWidget(self.player_panel)
-            fs.setGeometry(fs.screen().geometry())
-            fs.show()
-            fs.raise_()
             self._fs_window = fs
             dock.hide()
+        fs = self._fs_window
+        assert fs is not None
+        if mode == 'vollbild':
+            fs.showFullScreen()
+        else:
+            fs.showNormal()
+            fs.show()
+
+            def apply_geometry(fs: QWidget = fs) -> None:
+                # nur wenn das Fenster noch die aktive Ansicht ist
+                # (WA_DeleteOnClose: nach dem Schließen wäre fs zerstört)
+                if self._fs_window is fs:
+                    fs.setGeometry(fs.screen().geometry())
+
+            # Geometrie erst nach dem Zustandswechsel anwenden: xfwm stellt
+            # beim Verlassen des Vollbilds asynchron die gemerkte
+            # Normalgröße wieder her und würde ein sofortiges setGeometry
+            # überschreiben
+            QTimer.singleShot(50, apply_geometry)
+        fs.raise_()
 
     # --- Status ---
 

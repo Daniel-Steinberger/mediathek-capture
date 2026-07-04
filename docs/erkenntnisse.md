@@ -139,10 +139,18 @@ das gemeinsame Zeitfenster.
   QDockWidget verwaltet seine Window-Flags intern, direkte
   `setWindowFlag`-Manipulation am Dock ist unzuverlässig (Flags
   "wandern" bei setFloating). Funktionierender Ansatz: das PlayerPanel
-  fürs Vollbild in ein eigenes rahmenloses Top-Level-Fenster in
-  Bildschirmgröße umhängen und danach per `dock.setWidget(panel)`
-  zurückholen (per Screenshot-Pixeltest bestätigt, mpv rendert dabei
-  weiter).
+  in ein eigenes Top-Level-Fenster umhängen und danach per
+  `dock.setWidget(panel)` zurückholen (per Screenshot-Pixeltest bestätigt,
+  mpv rendert dabei weiter). Dabei gelernt:
+  - Ein rahmenloses Fenster mit `setGeometry(screen)` liegt UNTER dem
+    Desktop-Panel (Strut/always-on-top der Taskleiste). Echtes Vollbild
+    über allem braucht `showFullScreen()` auf einem normalen
+    `Qt.Window`-Fenster, das honoriert xfwm auch.
+  - Beim Verlassen des Vollbilds stellt xfwm asynchron die gemerkte
+    Normalgröße wieder her; ein sofortiges `setGeometry` wird
+    überschrieben (per `QTimer.singleShot` nachziehen).
+  - Für randloses Video die Layout-Margins des Panels im Vollbild auf 0
+    setzen (verifiziert: 100 % der Bildschirm-Randpixel sind Videoinhalt).
 - **Kein paralleler Backfill während einer laufenden Aufnahme**: der
   LiveRecorder persistiert seine Segmentliste periodisch als Ganzes und
   würde parallel ergänzte Alt-Segmente überschreiben; Backfill daher

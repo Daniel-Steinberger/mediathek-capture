@@ -122,10 +122,12 @@ class TestPlayerPanel:
         assert not panel.transport.isVisibleTo(panel)
         assert not panel.cut_bar.isVisibleTo(panel)
         assert not panel.status_line.isVisibleTo(panel)
+        assert panel._layout.contentsMargins().left() == 0  # randlos bis zum Bildschirmrand
         panel.set_video_only(False)
         assert panel.transport.isVisibleTo(panel)
         assert panel.cut_bar.isVisibleTo(panel)
         assert panel.status_line.isVisibleTo(panel)
+        assert panel._layout.contentsMargins().left() == 4
 
     def test_play_live_upgrades_to_timeshift(self, panel, fake_mpv, gui_services):
         from mediathek_capture.gui.player.modes import PlayerMode

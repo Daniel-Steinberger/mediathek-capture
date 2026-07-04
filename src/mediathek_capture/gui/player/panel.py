@@ -72,6 +72,7 @@ class PlayerPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
+        self._layout = layout
         layout.addWidget(self.player, 1)
         layout.addWidget(self.transport)
         layout.addWidget(self.cut_bar)
@@ -118,9 +119,15 @@ class PlayerPanel(QWidget):
             sc.activated.connect(self._guarded(fn))
 
     def set_video_only(self, on: bool) -> None:
-        """Vollbild: nur das Bild zeigen, alle Bedienelemente ausblenden."""
+        """Vollbild: nur das Bild zeigen, alle Bedienelemente ausblenden.
+
+        Auch die Layout-Ränder verschwinden, damit das Video randlos bis
+        zum Bildschirmrand reicht.
+        """
         for w in (self.transport, self.cut_bar, self.status_line):
             w.setVisible(not on)
+        margin = 0 if on else 4
+        self._layout.setContentsMargins(margin, margin, margin, margin)
 
     def _guarded(self, fn: Callable[[], None]) -> Callable[[], None]:
         """Shortcut-Wrapper: nicht feuern, wenn ein Textfeld im Panel tippt."""

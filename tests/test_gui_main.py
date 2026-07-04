@@ -139,7 +139,8 @@ class TestMainWindow:
         assert fs is not None
         assert panel.window() is fs
         assert fs.windowFlags() & Qt.WindowType.FramelessWindowHint
-        assert fs.geometry() == fs.screen().geometry()
+        # echtes WM-Vollbild (verdeckt auch das Desktop-Panel)
+        assert fs.windowState() & Qt.WindowState.WindowFullScreen
         assert dock.isHidden()
         assert not panel.transport.isVisibleTo(panel)
         assert not panel.cut_bar.isVisibleTo(panel)
@@ -151,13 +152,22 @@ class TestMainWindow:
         assert not dock.isHidden()
         assert panel.transport.isVisibleTo(panel)  # Bedienelemente wieder da
 
-    def test_player_maximized_keeps_controls(self, window):
+    def test_player_maximized_keeps_controls(self, window, qtbot):
         panel = window.player_panel
         window._toggle_player_maximized()
-        assert window._fs_window is not None
+        fs = window._fs_window
+        assert fs is not None
         assert panel.transport.isVisibleTo(panel)  # Maximiert behält die Bedienung
         assert panel.cut_bar.isVisibleTo(panel)
+        # Geometrie wird verzögert angewandt (xfwm-Normalgrößen-Restore)
+        qtbot.waitUntil(lambda: fs.geometry() == fs.screen().geometry(), timeout=1000)
         window._toggle_player_maximized()
+        assert window._fs_window is None
+
+    def test_delayed_geometry_skips_closed_window(self, window, qtbot):
+        window._toggle_player_maximized()
+        window._toggle_player_maximized()  # sofort wieder schließen
+        qtbot.wait(120)  # verzögertes apply_geometry feuert ins Leere (kein Crash)
         assert window._fs_window is None
 
     def test_switch_between_maximized_and_fullscreen(self, window):
