@@ -20,11 +20,12 @@ from ..ffmpeg.concat import export_session
 from ..hls.playlist import load_master
 from ..models import TimerJob
 from ..net import ConnectivityMonitor
+from ..power.manager import PowerManager
 from ..recorder.extend import ExtendError, extend_back
 from ..recorder.live import LiveRecorder
 from ..recorder.session import SessionStore
 from ..storage.paths import atomic_write_text, data_dir
-from .ntp import NtpChecker
+from .ntp import NtpChecker, NtpStatus
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ class TimerManager:
         monitor: ConnectivityMonitor,
         path: Path | None = None,
         on_event: Callable[[TimerJob, str], None] | None = None,
+        power: PowerManager | None = None,
     ) -> None:
         self.cfg = cfg
         self.store = store
@@ -54,7 +56,9 @@ class TimerManager:
         self.jobs: dict[str, TimerJob] = {}
         self._running_tasks: dict[str, asyncio.Task] = {}
         self._on_event = on_event or (lambda job, event: None)
+        self.power = power
         self.load()
+        self.notify_power()
 
     # --- Persistenz ---
 
@@ -68,6 +72,25 @@ class TimerManager:
     def save(self) -> None:
         data = [j.model_dump(mode='json') for j in self.jobs.values()]
         atomic_write_text(self.path, json.dumps(data, indent=1))
+        self.notify_power()
+
+    # --- Energieverwaltung ---
+
+    def notify_power(self) -> None:
+        """Nächsten Aufnahmebeginn (inkl. Vorlauf) an den PowerManager melden."""
+        if self.power is None:
+            return
+        starts = [
+            j.start - timedelta(seconds=j.pre_pad_s)
+            for j in self.jobs.values()
+            if j.state == 'scheduled'
+        ]
+        self.power.timers_changed(min(starts, default=None))
+
+    async def on_system_resume(self) -> None:
+        """Nach Suspend-Resume: NTP-Prüfung erzwingen, fällige Timer sofort starten."""
+        self.ntp.status = NtpStatus(offset_s=self.ntp.status.offset_s, checked_at=None)
+        await self._tick()
 
     # --- Verwaltung ---
 
@@ -130,20 +153,7 @@ class TimerManager:
         self._recover()
 
         while not stop_event.is_set():
-            await self.ntp.ensure_fresh()
-            now = self.now()
-            for job in list(self.jobs.values()):
-                if job.state != 'scheduled' or job.id in self._running_tasks:
-                    continue
-                rec_start = job.start - timedelta(seconds=job.pre_pad_s)
-                rec_end = job.end + timedelta(seconds=job.post_pad_s)
-                if now >= rec_end:
-                    job.state = 'missed'
-                    self.save()
-                    self._on_event(job, 'missed')
-                    log.warning('Timer %s (%s) verpasst', job.id, job.title)
-                elif now >= rec_start:
-                    self._launch(job)
+            await self._tick()
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=POLL_INTERVAL_S)
             except asyncio.TimeoutError:
@@ -151,6 +161,23 @@ class TimerManager:
 
         for task in self._running_tasks.values():
             task.cancel()
+
+    async def _tick(self) -> None:
+        """Eine Evaluationsrunde: fällige Timer starten, verpasste markieren."""
+        await self.ntp.ensure_fresh()
+        now = self.now()
+        for job in list(self.jobs.values()):
+            if job.state != 'scheduled' or job.id in self._running_tasks:
+                continue
+            rec_start = job.start - timedelta(seconds=job.pre_pad_s)
+            rec_end = job.end + timedelta(seconds=job.post_pad_s)
+            if now >= rec_end:
+                job.state = 'missed'
+                self.save()
+                self._on_event(job, 'missed')
+                log.warning('Timer %s (%s) verpasst', job.id, job.title)
+            elif now >= rec_start:
+                self._launch(job)
 
     def _recover(self) -> None:
         """Nach Neustart: abgebrochene 'running'-Jobs wieder einplanen."""
@@ -173,6 +200,8 @@ class TimerManager:
         job.state = 'running'
         self.save()
         self._on_event(job, 'started')
+        if self.power is not None:
+            self.power.recording_started(job.id)
 
         try:
             if job.session_id:
@@ -232,3 +261,6 @@ class TimerManager:
             self.save()
             self._on_event(job, 'failed')
             log.exception('Timer %s fehlgeschlagen', job.id)
+        finally:
+            if self.power is not None:
+                self.power.recording_stopped(job.id)

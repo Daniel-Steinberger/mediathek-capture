@@ -81,6 +81,13 @@ class MainWindow(QMainWindow):
         self.online_label = QLabel('● online')
         self.online_label.setStyleSheet('color: #4caf50;')
         self.ntp_label = QLabel('NTP: prüfe ...')
+        self.power_label = QLabel(services.power.summary())
+        self.power_label.setToolTip(
+            'Suspend wird blockiert, solange Timer anstehen oder aufgenommen wird.\n'
+            'Achtung: Bis systemd 256 kann Suspend vom selben Benutzer (D-Bus)\n'
+            'Block-Inhibitoren umgehen; auf XFCE hilft die Session-PM-Kompatibilität.'
+        )
+        self.statusBar().addPermanentWidget(self.power_label)
         self.statusBar().addPermanentWidget(self.ntp_label)
         self.statusBar().addPermanentWidget(self.online_label)
 
@@ -94,6 +101,7 @@ class MainWindow(QMainWindow):
         self.recordings_view.cut_requested.connect(self._open_cut)
         self.services.connectivity_changed.connect(self._on_connectivity)
         self.services.timer_event.connect(self._on_timer_event)
+        self.services.power_status_changed.connect(self.power_label.setText)
 
         # Erst starten, wenn der qasync-Loop läuft
         QTimer.singleShot(0, lambda: run_bg(self._check_ntp()))

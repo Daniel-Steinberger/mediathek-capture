@@ -15,6 +15,7 @@ from ..epg.cache import EpgCache
 from ..hls.playlist import load_master
 from ..models import Channel, RecordingSession
 from ..net import ConnectivityMonitor, make_client
+from ..power.manager import create_power_manager
 from ..recorder.live import LiveRecorder
 from ..recorder.session import SessionStore
 from ..scheduler.timers import TimerManager
@@ -30,6 +31,7 @@ class AppServices(QObject):
     recording_progress = Signal(str, str, int, int)  # session_id, kind, done, total
     recording_finished = Signal(str)  # session_id
     timer_event = Signal(str, str)  # job_id, event
+    power_status_changed = Signal(str)  # Kurztext für die Statusbar
 
     def __init__(self) -> None:
         super().__init__()
@@ -39,21 +41,29 @@ class AppServices(QObject):
         self.monitor.on_state_change.append(self.connectivity_changed.emit)
         self.store = SessionStore(self.cfg.recordings_path)
         self.epg_cache = EpgCache(cache_dir() / 'epg.sqlite', self.cfg.epg_ttl_s)
+        self.power = create_power_manager(self.cfg)
+        self.power.on_status_changed.append(
+            lambda: self.power_status_changed.emit(self.power.summary())
+        )
         self.timer_manager = TimerManager(
             self.cfg,
             self.store,
             self.client,
             self.monitor,
             on_event=lambda job, event: self.timer_event.emit(job.id, event),
+            power=self.power,
         )
+        self.power.on_resume.append(self.timer_manager.on_system_resume)
         self._recorders: dict[str, LiveRecorder] = {}
         self._recorder_tasks: set[asyncio.Task] = set()
         self._timer_stop = asyncio.Event()
         self._timer_task: asyncio.Task | None = None
+        self._power_task: asyncio.Task | None = None
 
     def start_background(self) -> None:
-        """Timer-Daemon innerhalb der GUI starten."""
+        """Timer-Daemon und Energieverwaltung innerhalb der GUI starten."""
         self._timer_task = asyncio.create_task(self.timer_manager.run(self._timer_stop))
+        self._power_task = asyncio.create_task(self.power.start())
 
     async def shutdown(self) -> None:
         self._timer_stop.set()
@@ -61,6 +71,7 @@ class AppServices(QObject):
             recorder.stop()
         if self._timer_task:
             self._timer_task.cancel()
+        await self.power.aclose()
         self.epg_cache.close()
         await self.client.aclose()
 
@@ -101,12 +112,14 @@ class AppServices(QObject):
             ),
         )
         self._recorders[session.id] = recorder
+        self.power.recording_started(session.id)
 
         async def _run() -> None:
             try:
                 await recorder.run()
             finally:
                 self._recorders.pop(session.id, None)
+                self.power.recording_stopped(session.id)
                 self.recording_finished.emit(session.id)
 
         # Referenz halten, sonst kann der GC den laufenden Task einsammeln

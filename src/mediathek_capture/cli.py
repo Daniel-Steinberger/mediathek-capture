@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import getpass
 import logging
 import re
+import shlex
 import signal
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
@@ -21,6 +23,8 @@ from .ffmpeg.cut import keyframe_cut, smart_cut
 from .ffmpeg.runner import run_ffmpeg
 from .hls.playlist import load_master, load_media
 from .net import ConnectivityMonitor, make_client
+from .power.manager import create_power_manager
+from .power.wake import probe_wake_command
 from .probing.prober import Prober
 from .probing.schema import SchemaNotRecognized, detect_template
 from .recorder.extend import extend_back, extend_forward
@@ -35,6 +39,8 @@ from .storage.paths import cache_dir
 app = typer.Typer(help='Videos aus ÖR-Mediatheken/Livestreams aufzeichnen und laden')
 timer_app = typer.Typer(help='Timer-Aufnahmen verwalten')
 app.add_typer(timer_app, name='timer')
+power_app = typer.Typer(help='Energieverwaltung (Suspend verhindern, Aufwachen einrichten)')
+app.add_typer(power_app, name='power')
 
 log = logging.getLogger('mcap')
 
@@ -191,7 +197,13 @@ def record(
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, recorder.stop)
-        await recorder.run(duration_s=dur_s)
+        power = create_power_manager(ctx.cfg)
+        power.recording_started(session.id)
+        try:
+            await recorder.run(duration_s=dur_s)
+        finally:
+            power.recording_stopped(session.id)
+            await power.aclose()
         print()
         typer.echo(f'Aufnahme beendet: {session.status}')
 
@@ -583,19 +595,73 @@ def timer_rm(job_id: str) -> None:
     run_async(_run)
 
 
+@power_app.command('status')
+def power_status() -> None:
+    """Energiestatus anzeigen (Modus, Backends, Aufwach-Fähigkeit)."""
+
+    async def _run(ctx: Ctx) -> None:
+        power = create_power_manager(ctx.cfg)
+        st = power.status()
+        wake_ok = await probe_wake_command(ctx.cfg.power_wake_command)
+        typer.echo(f'Modus: {st.mode}')
+        typer.echo(
+            f'XFCE-Kompatibilität (Session-PM-Inhibit): {"aktiv" if st.xfce_compat else "aus"}'
+        )
+        typer.echo(
+            f'Deckel-zu zusätzlich blockieren: {"ja" if ctx.cfg.power_inhibit_lid else "nein"}'
+        )
+        typer.echo(
+            f'Aufwachen per RTC-Alarm möglich: {"ja" if wake_ok else "nein (siehe mcap power setup)"}'
+        )
+        typer.echo('Locks werden vom laufenden Daemon bzw. der GUI gehalten.')
+
+    run_async(_run)
+
+
+@power_app.command('setup')
+def power_setup() -> None:
+    """Aufwachen per RTC-Alarm einrichten (sudoers-Anleitung + Prüfung)."""
+
+    async def _run(ctx: Ctx) -> None:
+        binary = next(
+            (t for t in shlex.split(ctx.cfg.power_wake_command) if t not in ('sudo', '-n')),
+            '/usr/sbin/rtcwake',
+        )
+        user = getpass.getuser()
+        typer.echo('Damit das System vor einem Timer aufwachen kann, braucht')
+        typer.echo(f'{binary} sudo ohne Passwort. Einmalige Einrichtung:')
+        typer.echo('')
+        typer.echo(f'  echo "{user} ALL=(root) NOPASSWD: {binary}" | \\')
+        typer.echo('    sudo tee /etc/sudoers.d/mediathek-capture')
+        typer.echo('  sudo chmod 440 /etc/sudoers.d/mediathek-capture')
+        typer.echo('')
+        typer.echo('Danach in der Config power_mode = "sleep_wake" setzen.')
+        ok = await probe_wake_command(ctx.cfg.power_wake_command)
+        typer.echo(f'Aktueller Stand, Aufwachen möglich: {"ja" if ok else "nein"}')
+
+    run_async(_run)
+
+
 @app.command()
 def daemon() -> None:
     """Timer-Daemon: wartet auf fällige Timer und zeichnet auf (Strg+C beendet)."""
 
     async def _run(ctx: Ctx) -> None:
-        mgr = TimerManager(ctx.cfg, ctx.store, ctx.client, ctx.monitor)
+        power = create_power_manager(ctx.cfg)
+        mgr = TimerManager(ctx.cfg, ctx.store, ctx.client, ctx.monitor, power=power)
+        power.on_resume.append(mgr.on_system_resume)
+        await power.start()
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, stop.set)
         pending = [j for j in mgr.list_jobs() if j.state == 'scheduled']
         typer.echo(f'Timer-Daemon läuft, {len(pending)} Timer eingeplant.')
-        await mgr.run(stop)
+        typer.echo(f'Energie: {power.summary()}')
+        try:
+            await mgr.run(stop)
+        finally:
+            await power.aclose()
 
     run_async(_run)
 

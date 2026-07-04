@@ -18,6 +18,8 @@ from mediathek_capture.gui import services as services_mod
 from mediathek_capture.gui.services import AppServices
 from mediathek_capture.models import Channel
 from mediathek_capture.net import ConnectivityMonitor
+from mediathek_capture.power.inhibit import SleepInhibitor
+from mediathek_capture.power.manager import PowerManager
 from mediathek_capture.recorder.live import LiveRecorder
 from mediathek_capture.recorder.session import SessionStore
 from mediathek_capture.scheduler import timers as timers_mod
@@ -301,6 +303,46 @@ def segment_files(tmp_path_factory) -> dict:
     }
 
 
+class FakeInhibitLock:
+    def __init__(self, backend, what):
+        self.backend = backend
+        self.what = what
+
+    async def release(self):
+        self.backend.released.append(self.what)
+
+
+class FakeInhibitBackend:
+    """Zeichnet take/release auf; optional dauerhaft fehlschlagend."""
+
+    name = 'fake'
+
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.taken = []
+        self.released = []
+
+    async def take(self, what, why):
+        if self.fail:
+            raise RuntimeError('Backend gestört')
+        self.taken.append(what)
+        return FakeInhibitLock(self, what)
+
+
+class PowerManagerUnderTest(PowerManager):
+    """PowerManager mit deklariertem Zugriff auf das Fake-Backend."""
+
+    backend: FakeInhibitBackend
+
+
+def make_fake_power(cfg: AppConfig) -> PowerManagerUnderTest:
+    """PowerManager ohne echten D-Bus/Subprozess (für CLI-/GUI-Tests)."""
+    backend = FakeInhibitBackend()
+    pm = PowerManagerUnderTest(cfg, SleepInhibitor([backend]))
+    pm.backend = backend
+    return pm
+
+
 class AppServicesUnderTest(AppServices):
     """AppServices mit deklariertem Zugriff auf das Fake-CDN."""
 
@@ -323,6 +365,7 @@ def gui_services(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(services_mod, 'load_config', lambda: cfg)
     monkeypatch.setattr(services_mod, 'cache_dir', lambda: tmp_path / 'cache')
     monkeypatch.setattr(timers_mod, 'timers_path', lambda: tmp_path / 'timers.json')
+    monkeypatch.setattr(services_mod, 'create_power_manager', make_fake_power)
     monkeypatch.setattr(
         services_mod,
         'make_client',

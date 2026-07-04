@@ -1,12 +1,13 @@
 """Tests für AppServices (GUI-Dienste) mit Fake-CDN statt echtem Netz."""
 
 import asyncio
+from typing import cast
 
 import pytest
 
 from mediathek_capture.gui import services as services_mod
 from mediathek_capture.gui.services import run_bg
-from tests.conftest import zdf_channel
+from tests.conftest import PowerManagerUnderTest, zdf_channel
 
 
 class TestRecordingFlow:
@@ -93,6 +94,48 @@ class TestRecordingFlow:
 
         asyncio.run(scenario())
         assert gui_services._timer_task.cancelled() or gui_services._timer_task.done()
+
+
+class TestPowerWiring:
+    def test_status_signal_carries_summary(self, gui_services):
+        texts = []
+        gui_services.power_status_changed.connect(texts.append)
+        gui_services.power._notify_status()
+        assert texts == ['Suspend erlaubt']
+
+    def test_recording_holds_and_releases_power_reason(self, gui_services):
+        services = gui_services
+        power = cast(PowerManagerUnderTest, services.power)
+
+        async def scenario():
+            session = await services.start_recording(zdf_channel())
+            for task in list(power._tasks):
+                await task
+            assert power.status().reasons == [f'recording:{session.id}']
+            await asyncio.gather(*services._recorder_tasks)
+            for task in list(power._tasks):
+                await task
+
+        asyncio.run(scenario())
+        assert power.backend.released == ['sleep']
+
+    def test_timer_manager_reports_to_power(self, gui_services):
+        from datetime import datetime, timedelta
+
+        power = cast(PowerManagerUnderTest, gui_services.power)
+        start = datetime.now().astimezone() + timedelta(hours=1)
+
+        async def scenario():
+            job = gui_services.timer_manager.add('zdf', 'X', start, start + timedelta(hours=1))
+            for task in list(power._tasks):
+                await task
+            assert power.status().reasons == ['timer-pending']
+            gui_services.timer_manager.remove(job.id)
+            for task in list(power._tasks):
+                await task
+
+        asyncio.run(scenario())
+        assert not power.status().active
 
 
 class TestRunBg:

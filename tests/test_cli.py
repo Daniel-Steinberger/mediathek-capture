@@ -15,6 +15,7 @@ from mediathek_capture.probing.schema import SchemaNotRecognized
 from mediathek_capture.recorder.session import SessionStore
 from mediathek_capture.scheduler.ntp import NtpStatus
 from mediathek_capture.search.mediathekview import VodResult
+from tests.conftest import make_fake_power
 
 runner = CliRunner()
 
@@ -54,6 +55,7 @@ def cli_env(tmp_path, monkeypatch):
     cfg = AppConfig(recordings_dir=str(tmp_path / 'rec'))
     monkeypatch.setattr(cli, 'load_config', lambda: cfg)
     monkeypatch.setattr(cli, 'cache_dir', lambda: tmp_path / 'cache')
+    monkeypatch.setattr(cli, 'create_power_manager', make_fake_power)
 
     async def fake_load_master(client, monitor, url):
         return FakeMaster()
@@ -517,6 +519,9 @@ class TestTimerCommands:
             async def run(self, stop):
                 pass
 
+            async def on_system_resume(self):
+                pass
+
         FakeManager.shared_jobs.clear()
         monkeypatch.setattr(cli, 'TimerManager', FakeManager)
         return FakeManager
@@ -569,6 +574,68 @@ class TestTimerCommands:
         result = runner.invoke(cli.app, ['daemon'])
         assert result.exit_code == 0, result.output
         assert 'Timer-Daemon' in result.output
+        assert 'Energie: Suspend erlaubt' in result.output
+
+
+class TestPowerCommands:
+    @pytest.fixture
+    def fake_probe(self, cli_env, monkeypatch):
+        def install(ok: bool) -> None:
+            async def probe(template):
+                return ok
+
+            monkeypatch.setattr(cli, 'probe_wake_command', probe)
+
+        return install
+
+    def test_power_status_wake_ok(self, fake_probe):
+        fake_probe(True)
+        result = runner.invoke(cli.app, ['power', 'status'])
+        assert result.exit_code == 0, result.output
+        assert 'Modus: inhibit' in result.output
+        assert 'Aufwachen per RTC-Alarm möglich: ja' in result.output
+
+    def test_power_status_wake_missing(self, fake_probe):
+        fake_probe(False)
+        result = runner.invoke(cli.app, ['power', 'status'])
+        assert 'nein (siehe mcap power setup)' in result.output
+
+    def test_power_setup_prints_sudoers_snippet(self, fake_probe):
+        fake_probe(False)
+        result = runner.invoke(cli.app, ['power', 'setup'])
+        assert result.exit_code == 0, result.output
+        assert 'NOPASSWD: /usr/sbin/rtcwake' in result.output
+        assert '/etc/sudoers.d/mediathek-capture' in result.output
+        assert 'Aufwachen möglich: nein' in result.output
+
+    def test_record_holds_recording_reason(self, cli_env, monkeypatch):
+        pms = []
+
+        def capture_power(cfg):
+            pm = make_fake_power(cfg)
+            pms.append(pm)
+            return pm
+
+        monkeypatch.setattr(cli, 'create_power_manager', capture_power)
+        held_during_run = []
+
+        class FakeRecorder:
+            def __init__(self, *a, **kw):
+                pass
+
+            def stop(self):
+                pass
+
+            async def run(self, duration_s=None):
+                for task in list(pms[0]._tasks):
+                    await task
+                held_during_run.append(pms[0].status().reasons)
+
+        monkeypatch.setattr(cli, 'LiveRecorder', FakeRecorder)
+        result = runner.invoke(cli.app, ['record', 'zdf', '-d', '1s', '--no-export'])
+        assert result.exit_code == 0, result.output
+        assert held_during_run and held_during_run[0][0].startswith('recording:')
+        assert pms[0].backend.released == ['sleep']  # nach der Aufnahme freigegeben
 
 
 class TestNtpAndGui:

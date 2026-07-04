@@ -14,9 +14,10 @@ Hintergründe stehen in den [Erkenntnissen](erkenntnisse.md).
 6. [Aufnahmen verwalten und erweitern](#aufnahmen-verwalten-und-erweitern)
 7. [Schneiden und Exportieren](#schneiden-und-exportieren)
 8. [Verhalten bei Netzwerkproblemen](#verhalten-bei-netzwerkproblemen)
-9. [Kommandozeile (mcap)](#kommandozeile-mcap)
-10. [Konfiguration](#konfiguration)
-11. [Fehlerbehebung](#fehlerbehebung)
+9. [Energieverwaltung](#energieverwaltung)
+10. [Kommandozeile (mcap)](#kommandozeile-mcap)
+11. [Konfiguration](#konfiguration)
+12. [Fehlerbehebung](#fehlerbehebung)
 
 ## Installation & Start
 
@@ -39,9 +40,11 @@ die GUI lädt sie beim Start automatisch.
 - **Mitte**: Tabs *Programm (EPG)*, *Suche*, *Aufnahmen*, *Timer*, *Schnitt*.
 - **Unten**: Player-Dock mit Zeitleiste (In-/Out-Marker, Keyframe-Ticks)
   und Transportleiste (Play/Pause, ±5 s, Frame vor/zurück).
-- **Statusleiste**: NTP-Status (weicht die Systemuhr >2 s ab, erscheint eine
-  rote Warnung) und Online-Indikator (rot = Netzausfall, Aufnahmen pausieren
-  und setzen automatisch fort).
+- **Statusleiste**: Energie-Status („⏻ wachgehalten (2 Gründe)" bzw.
+  Aufwach-Status, siehe [Energieverwaltung](#energieverwaltung)), NTP-Status
+  (weicht die Systemuhr >2 s ab, erscheint eine rote Warnung) und
+  Online-Indikator (rot = Netzausfall, Aufnahmen pausieren und setzen
+  automatisch fort).
 
 ## Live-Vorschau und Sofortaufnahme
 
@@ -153,6 +156,44 @@ Ausfall binnen Sekunden bemerkt wird. Dann:
    werden anhand des URL-Schemas **direkt per Nummer nachgeladen**, die
    Aufnahme bleibt lückenlos, solange das CDN die Segmente noch vorhält.
 
+## Energieverwaltung
+
+Solange Timer anstehen oder eine Aufnahme läuft, darf das System nicht
+einschlafen. Dafür gibt es drei Modi (`power_mode` in der Konfiguration):
+
+- **`inhibit` (Default)**: Suspend wird per logind-Inhibitor blockiert
+  (Fallback: `systemd-inhibit`-Subprozess), solange Timer geplant sind oder
+  aufgenommen wird. Bildschirmschoner und Sperrbildschirm bleiben erlaubt.
+- **`sleep_wake`**: Das System darf schlafen; beim Suspend wird per
+  RTC-Alarm (`rtcwake`) ein Aufwachzeitpunkt gesetzt: nächster
+  Aufnahmebeginn (inkl. Vorlaufpuffer) minus `power_wake_lead_s` (Default
+  3 min). Nach dem Aufwachen werden die Timer sofort neu ausgewertet und
+  die Systemuhr per NTP geprüft. Eine laufende Aufnahme hält das System
+  auch in diesem Modus wach.
+- **`off`**: keine Eingriffe.
+
+**Aufwachen einrichten** (nur für `sleep_wake` nötig): `rtcwake` braucht
+Root; `mcap power setup` gibt den passenden sudoers-Eintrag aus und prüft
+anschließend, ob es funktioniert. `mcap power status` zeigt den aktuellen
+Stand; die GUI zeigt ihn in der Statusleiste.
+
+**Grenzen und Besonderheiten:**
+
+- **XFCE**: xfpm (bis 4.18) prüft logind-Inhibitoren nicht und suspendiert
+  als derselbe Benutzer; bis systemd 256 greift der Block-Inhibitor dann
+  nicht. Deshalb wird auf XFCE automatisch zusätzlich das
+  Session-PowerManagement-Inhibit gesetzt (`power_xfce_compat = "auto"`,
+  abschaltbar mit `"off"`). Nebenwirkung: xfpm unterdrückt dabei u.U. auch
+  Bildschirmsperre/DPMS.
+- **Deckel zu**: Der Suspend-Inhibitor schützt nicht vor dem Zuklappen des
+  Notebooks (logind ignoriert Inhibitoren beim Lid-Switch). Optional kann
+  `power_inhibit_lid = true` einen eigenen `handle-lid-switch`-Inhibitor
+  setzen; ob das greift, hängt von der Desktop-Umgebung ab (viele DEs
+  behandeln den Deckel selbst).
+- **Ein RTC-Alarm pro Uhr**: `rtcwake` kollidiert ggf. mit
+  `suspend-then-hibernate` oder anderen Programmen, die denselben Alarm
+  nutzen.
+
 ## Kommandozeile (mcap)
 
 Alle Funktionen gibt es auch ohne GUI (`uv run mcap <befehl> --help`):
@@ -173,6 +214,7 @@ mcap timer add <sender> --start "2026-07-05 20:15" --end "..." [--pre 2m --post 
 mcap timer add-epg <text>         # Timer aus bestem EPG-Treffer
 mcap timer list | rm <id>
 mcap daemon                       # Timer headless ausführen
+mcap power status | setup         # Energieverwaltung prüfen/einrichten
 mcap ntp                          # Systemzeit prüfen
 ```
 
@@ -193,6 +235,11 @@ Sessions per ID-Fragment (`Kurztest`).
 | `probe_window_k` | 3 | Lücken-Toleranzfenster (n±k) |
 | `epg_ttl_s` | 21600 | EPG-Cache-Gültigkeit (6 h) |
 | `ntp_server` / `ntp_warn_offset_s` | pool.ntp.org / 2.0 | NTP-Prüfung |
+| `power_mode` | `inhibit` | `inhibit` / `sleep_wake` / `off` (siehe [Energieverwaltung](#energieverwaltung)) |
+| `power_wake_lead_s` | 180 | Aufwach-Vorlauf vor dem Aufnahmebeginn (s) |
+| `power_inhibit_lid` | false | zusätzlich Deckel-zu-Suspend blockieren (Opt-in) |
+| `power_xfce_compat` | `auto` | Session-PM-Inhibit für XFCE (`auto`/`on`/`off`) |
+| `power_wake_command` | `sudo -n /usr/sbin/rtcwake -m no -t {epoch}` | Kommando für den RTC-Alarm |
 
 ## Fehlerbehebung
 
@@ -208,3 +255,9 @@ Sessions per ID-Fragment (`Kurztest`).
   das EPG funktioniert trotzdem.
 - **NTP nicht erreichbar** → UDP-Port 123 gefiltert; Timer laufen mit
   Systemzeit weiter (Warnung in der Statusleiste).
+- **System schläft trotz Timer ein** → `mcap power status` prüfen; auf XFCE
+  muss `power_xfce_compat` aktiv sein (Default `auto`), und bis systemd 256
+  kann manuell ausgelöster Suspend Block-Inhibitoren umgehen (siehe
+  [Erkenntnisse](erkenntnisse.md)).
+- **„Aufwachen: nicht eingerichtet"** → sudoers-Eintrag fehlt;
+  `mcap power setup` zeigt die nötigen Schritte.

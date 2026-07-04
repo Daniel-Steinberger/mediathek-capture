@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -28,6 +29,12 @@ class AppConfig(BaseModel):
     # NTP
     ntp_server: str = 'pool.ntp.org'
     ntp_warn_offset_s: float = 2.0
+    # Energieverwaltung (siehe plans/2026-07-04-energieverwaltung.md)
+    power_mode: Literal['inhibit', 'sleep_wake', 'off'] = 'inhibit'
+    power_wake_lead_s: int = 180
+    power_inhibit_lid: bool = False
+    power_xfce_compat: Literal['auto', 'on', 'off'] = 'auto'
+    power_wake_command: str = 'sudo -n /usr/sbin/rtcwake -m no -t {epoch}'
 
     @property
     def recordings_path(self) -> Path:

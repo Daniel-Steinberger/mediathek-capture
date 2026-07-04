@@ -100,6 +100,44 @@ das gemeinsame Zeitfenster.
   aufrufen, wenn der Loop läuft (im Konstruktor via `QTimer.singleShot(0, …)`
   aufschieben).
 
+## Energieverwaltung (validiert 2026-07-04)
+
+- **Wachhalten**: logind `Inhibit(what, who, why, mode)` auf dem System-Bus
+  liefert einen Unix-FD; der Lock lebt, solange der FD offen ist
+  (crash-sicher). `what=sleep, mode=block` blockiert Suspend inkl.
+  Idle-Suspend der DEs, lässt Screensaver/Lockscreen aber unangetastet
+  (das täte nur `what=idle`, das wir bewusst nicht nehmen).
+- **Same-UID-Lücke**: Bis systemd 256 umgeht logind Block-Inhibitoren, wenn
+  der Suspend per D-Bus vom selben User kommt (Fix in systemd 257,
+  PR #30307). XFCE xfpm 4.18 (Ubuntu 24.04) prüft Inhibitoren selbst nicht
+  und suspendiert als selber User → auf XFCE zusätzlich
+  `org.freedesktop.PowerManagement.Inhibit` auf dem Session-Bus setzen
+  (von xfpm respektiert; unterdrückt dort u.U. auch Lock/DPMS).
+- **Lid-Switch**: `block:sleep` schützt NICHT vor Deckel-zu
+  (`LidSwitchIgnoreInhibited=yes` ist logind-Default); dafür braucht es
+  einen separaten `handle-lid-switch`-Inhibitor, und DEs übernehmen das
+  Lid-Handling teils selbst → nur als Opt-in anbieten.
+- **Aufwachen**: Es gibt keine unprivilegierte Wake-API (kein
+  CAP_WAKE_ALARM für User-Prozesse, `WakeSystem=true` nur in System-Units,
+  keine logind-Wake-API bis mindestens systemd 258). Etablierter Weg
+  (MythTV-Praxis): `sudo -n rtcwake -m no -t <epoch>` mit
+  sudoers-NOPASSWD-Eintrag. Muster: dauerhafter `delay:sleep`-Inhibitor +
+  `PrepareForSleep`-Signal; bei `true` Alarm setzen und den Delay-Lock
+  freigeben (Budget: `InhibitDelayMaxSec`, 5 s), bei `false` Lock neu
+  nehmen. Achtung: pro RTC nur EIN Alarm (Kollision z.B. mit
+  suspend-then-hibernate); die RTC-Zeitbasis (UTC/lokal) regelt rtcwake
+  über /etc/adjtime selbst.
+- **CLOCK_MONOTONIC steht im Suspend still**: `asyncio.sleep(<lange Zeit>)`
+  verschläft dadurch Deadlines (CPython-Wontfix #106940). Kurze
+  Poll-Intervalle (unsere 2-s-Schleife im TimerManager) sind suspend-sicher;
+  nach dem Resume werden Timer sofort neu evaluiert und die NTP-Prüfung
+  erzwungen (checked_at-Reset).
+- **dbus-fast** ist die richtige D-Bus-Bibliothek für den headless Daemon:
+  asyncio-nativ, FD-Passing über `negotiate_unix_fd=True`
+  (`reply.unix_fds[reply.body[0]]`). jeepney kann unter asyncio keine FDs,
+  QtDBus würde den Daemon an Qt koppeln. Fallback ohne D-Bus:
+  `systemd-inhibit ... sleep infinity` als Kindprozess halten.
+
 ## Erkenntnisse aus dem Testausbau (100% Coverage, 2026-07-04)
 
 Beim Vertesten der gesamten Codebasis (22 auf 336 Tests) gefundene echte

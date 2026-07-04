@@ -310,6 +310,118 @@ class TestTimerRun:
         assert job.state == 'scheduled'  # wieder eingeplant statt verloren
 
 
+class FakePower:
+    """Zeichnet die vom TimerManager gemeldeten Energie-Ereignisse auf."""
+
+    def __init__(self):
+        self.calls = []
+
+    def timers_changed(self, next_start):
+        self.calls.append(('timers', next_start))
+
+    def recording_started(self, job_id):
+        self.calls.append(('rec_start', job_id))
+
+    def recording_stopped(self, job_id):
+        self.calls.append(('rec_stop', job_id))
+
+
+@pytest.fixture
+def powered_manager(manager):
+    from typing import cast
+
+    from mediathek_capture.power.manager import PowerManager
+
+    power = FakePower()
+    manager.power = cast(PowerManager, power)
+    return manager, power
+
+
+class TestPowerIntegration:
+    def test_add_reports_next_recording_start(self, powered_manager):
+        manager, power = powered_manager
+        start = soon(hours=2)
+        job = manager.add('zdf', 'Sendung', start, soon(hours=3))
+        kind, next_start = power.calls[-1]
+        assert kind == 'timers'
+        assert next_start == start - timedelta(seconds=job.pre_pad_s)
+
+    def test_earliest_scheduled_job_wins(self, powered_manager):
+        manager, power = powered_manager
+        manager.add('zdf', 'Spät', soon(hours=4), soon(hours=5), pre_pad_s=0)
+        early = soon(hours=1)
+        manager.add('ard', 'Früh', early, soon(hours=2), pre_pad_s=0)
+        assert power.calls[-1] == ('timers', early)
+
+    def test_remove_reports_none(self, powered_manager):
+        manager, power = powered_manager
+        job = manager.add('zdf', 'Weg', soon(hours=1), soon(hours=2))
+        manager.remove(job.id)
+        assert power.calls[-1] == ('timers', None)
+
+    async def test_run_job_reports_recording_lifecycle(self, powered_manager, monkeypatch):
+        manager, power = powered_manager
+
+        class FakeRecorder:
+            def __init__(self, *a, **kw):
+                pass
+
+            async def run(self, duration_s=None):
+                pass
+
+        async def noop(*a, **kw):
+            return {}
+
+        monkeypatch.setattr(timers_mod, 'LiveRecorder', FakeRecorder)
+        monkeypatch.setattr(timers_mod, 'extend_back', noop)
+        monkeypatch.setattr(timers_mod, 'export_session', noop)
+        job = manager.add(
+            'zdf', 'Jetzt', soon(seconds=-5), soon(seconds=1), pre_pad_s=0, post_pad_s=0
+        )
+        runner = TestTimerRun()
+        await runner.run_until(manager, lambda: job.state == 'done')
+        events = [c for c in power.calls if c[0].startswith('rec_')]
+        assert events == [('rec_start', job.id), ('rec_stop', job.id)]
+        assert ('timers', None) in power.calls  # kein Timer mehr anstehend
+
+    async def test_resume_launches_due_job_immediately(self, powered_manager, monkeypatch):
+        """Während des Suspends fällig gewordener Timer startet beim Resume sofort."""
+        manager, _power = powered_manager
+        ran = asyncio.Event()
+
+        class FakeRecorder:
+            def __init__(self, *a, **kw):
+                pass
+
+            async def run(self, duration_s=None):
+                ran.set()
+
+        async def noop(*a, **kw):
+            return {}
+
+        monkeypatch.setattr(timers_mod, 'LiveRecorder', FakeRecorder)
+        monkeypatch.setattr(timers_mod, 'extend_back', noop)
+        monkeypatch.setattr(timers_mod, 'export_session', noop)
+        ntp_checks = []
+        original_check = NtpChecker.check
+
+        async def counting_check(self):
+            ntp_checks.append(True)
+            return await original_check(self)
+
+        monkeypatch.setattr(NtpChecker, 'check', counting_check)
+        manager.ntp.status = NtpStatus(offset_s=0.0, checked_at=1e12)  # frisch genug
+        job = manager.add(
+            'zdf', 'Fällig', soon(seconds=-5), soon(minutes=5), pre_pad_s=0, post_pad_s=0
+        )
+        await manager.on_system_resume()
+        assert ntp_checks  # checked_at-Reset erzwingt die NTP-Prüfung
+        await asyncio.wait_for(ran.wait(), timeout=5)
+        assert job.id in manager._running_tasks or job.state in ('running', 'done')
+        for task in list(manager._running_tasks.values()):
+            task.cancel()
+
+
 class TestTimersPath:
     def test_default_path_is_in_data_dir(self):
         assert timers_mod.timers_path().name == 'timers.json'

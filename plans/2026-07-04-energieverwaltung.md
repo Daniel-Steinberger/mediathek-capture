@@ -1,7 +1,8 @@
 # Energieverwaltung: Suspend verhindern / rechtzeitiges Aufwachen (mediathek-capture)
 
-> **Status: geplant, noch nicht umgesetzt** (Recherche und Entscheidungen
-> abgeschlossen am 2026-07-04; Umsetzung folgt separat).
+> **Status: umgesetzt am 2026-07-04** (Paket `power/`, Integration in
+> TimerManager/CLI/GUI, Tests; Ende-zu-Ende-Verifikation auf dem Zielsystem
+> steht noch aus, siehe Abschnitt Verifikation).
 
 ## Kontext
 

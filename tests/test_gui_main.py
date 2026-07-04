@@ -43,6 +43,12 @@ class TestMainWindow:
         titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
         assert titles == ['Programm (EPG)', 'Suche', 'Aufnahmen', 'Timer', 'Schnitt']
 
+    def test_power_label_shows_status(self, window):
+        assert window.power_label.text() == 'Suspend erlaubt'
+        window.services.power_status_changed.emit('⏻ wachgehalten (1 Grund)')
+        assert window.power_label.text() == '⏻ wachgehalten (1 Grund)'
+        assert 'systemd' in window.power_label.toolTip()
+
     def test_preview_channel(self, window, fake_mpv):
         window._preview_channel(zdf_channel())
         assert fake_mpv.instances[0].played[-1] == zdf_channel().master_url

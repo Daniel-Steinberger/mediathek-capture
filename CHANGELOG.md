@@ -7,6 +7,17 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- **Energieverwaltung**: Suspend wird blockiert, solange Timer anstehen oder
+  eine Aufnahme läuft (logind-Inhibitor über dbus-fast, Fallback
+  `systemd-inhibit`; Bildschirmschoner/Lockscreen bleiben erlaubt). Auf XFCE
+  wird automatisch zusätzlich das Session-PowerManagement-Inhibit gesetzt
+  (Same-UID-Lücke bis systemd 256). Alternativ `power_mode = "sleep_wake"`:
+  das System darf schlafen und wacht per RTC-Alarm (`rtcwake`) rechtzeitig
+  vor dem nächsten Timer auf; nach dem Resume werden Timer sofort neu
+  ausgewertet und die Uhr per NTP geprüft. Neue Befehle `mcap power status`
+  und `mcap power setup` (sudoers-Anleitung), Energie-Status in der
+  GUI-Statusleiste, Optionen `power_mode`, `power_wake_lead_s`,
+  `power_inhibit_lid`, `power_xfce_compat`, `power_wake_command`
 - Vollständige Testsuite (336 Tests) mit **100% Branch-Coverage** als
   erzwungener Pflicht (pytest-cov, `fail_under = 100`, Pre-Commit-Gate);
   Test-Infrastruktur: Fake-HLS-CDN über httpx.MockTransport, echte
