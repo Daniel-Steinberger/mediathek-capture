@@ -7,6 +7,13 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Vollbildmodus für den Player (Knopf ⛶ bzw. Taste F, Esc beendet)
+- GUI: Tastenkürzel im Player nach mpv-Vorbild (Space Pause, Pfeil
+  links/rechts 5 s, hoch/runter 60 s, ,/. Frame-Schritte, M stumm,
+  9/0 Lautstärke, I/O Marken); sie greifen, sobald der Player den Fokus
+  hat (Klick ins Video)
+- GUI: Statuszeile im Player mit Auflösung und Tonspur-Info,
+  Stummschalt-Knopf in der Transportleiste
 - GUI: Der Knopf zum Lösen des Playerfensters (Dock) hat jetzt einen
   Tooltip ("Playerfenster lösen")
 

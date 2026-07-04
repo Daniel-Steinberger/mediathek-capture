@@ -57,6 +57,64 @@ class TestPlayerPanel:
         assert fake_mpv.instances[0].played[-1] == '/x/film.mkv'
         assert panel.session_id is None and panel.mark_in is None
 
+    def test_mpv_style_shortcuts(self, panel, fake_mpv):
+        from PySide6.QtGui import QShortcut
+
+        backend = fake_mpv.instances[0]
+        panel.player.play('x')
+        keys = {sc.key().toString(): sc for sc in panel.findChildren(QShortcut)}
+
+        keys['Left'].activated.emit()
+        keys['Right'].activated.emit()
+        keys['Up'].activated.emit()
+        keys['Down'].activated.emit()
+        assert backend.seeks == [
+            (-5, 'relative'),
+            (5, 'relative'),
+            (60, 'relative'),
+            (-60, 'relative'),
+        ]
+
+        keys['M'].activated.emit()
+        assert backend.mute is True
+        keys['0'].activated.emit()
+        assert backend.volume == 102
+        keys['9'].activated.emit()
+        assert backend.volume == 100
+
+        toggles, exits = [], []
+        panel.fullscreen_toggled.connect(lambda: toggles.append(True))
+        panel.fullscreen_exit_requested.connect(lambda: exits.append(True))
+        keys['F'].activated.emit()
+        keys['Esc'].activated.emit()
+        assert toggles == [True] and exits == [True]
+
+    def test_shortcuts_ignored_while_typing(self, panel, fake_mpv, monkeypatch):
+        from PySide6.QtGui import QShortcut
+
+        backend = fake_mpv.instances[0]
+        backend.time_pos = 1.0
+        monkeypatch.setattr(panel, 'focusWidget', lambda: panel.cut_bar.name_edit)
+        keys = {sc.key().toString(): sc for sc in panel.findChildren(QShortcut)}
+        keys['I'].activated.emit()
+        assert panel.mark_in is None  # Textfeld hat Fokus, Shortcut ignoriert
+
+    def test_fullscreen_button_reaches_panel_signal(self, panel):
+        toggles = []
+        panel.fullscreen_toggled.connect(lambda: toggles.append(True))
+        panel.transport.fullscreen_btn.click()
+        assert toggles == [True]
+
+    def test_status_line_combines_video_and_audio(self, panel, qtbot):
+        panel.player.video_info_changed.emit('1280x720')
+        qtbot.waitUntil(lambda: panel.status_line.text() == '1280x720', timeout=1000)
+        panel.player.audio_info_changed.emit('aac 48 kHz stereo')
+        qtbot.waitUntil(
+            lambda: panel.status_line.text() == '1280x720, aac 48 kHz stereo', timeout=1000
+        )
+        panel.player.video_info_changed.emit('')
+        qtbot.waitUntil(lambda: panel.status_line.text() == 'aac 48 kHz stereo', timeout=1000)
+
 
 class TestPanelCut:
     def test_load_session_builds_preview_and_keyframes(self, cut_panel, fake_mpv):

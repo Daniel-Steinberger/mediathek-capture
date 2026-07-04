@@ -7,11 +7,12 @@ plans/2026-07-04-player-livestream-timeshift.md).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from ...ffmpeg.concat import build_preview
 from ...ffmpeg.cut import keyframe_cut, smart_cut
@@ -26,6 +27,9 @@ from .mpv_widget import MpvWidget
 class PlayerPanel(QWidget):
     """Bündelt MpvWidget, TransportBar und CutBar zum zentralen Player."""
 
+    fullscreen_toggled = Signal()
+    fullscreen_exit_requested = Signal()
+
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.services = services
@@ -35,29 +39,76 @@ class PlayerPanel(QWidget):
         self.marks = MarksController(self)
         self.session_id: str | None = None
         self.preview_path: Path | None = None
+        self._video_info = ''
+        self._audio_info = ''
+
+        self.status_line = QLabel('')
+        self.status_line.setStyleSheet('color: #909090;')
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addWidget(self.player, 1)
         layout.addWidget(self.transport)
         layout.addWidget(self.cut_bar)
+        layout.addWidget(self.status_line)
 
         self.cut_bar.in_btn.clicked.connect(self.set_in)
         self.cut_bar.out_btn.clicked.connect(self.set_out)
         self.cut_bar.goto_in_btn.clicked.connect(lambda: self._goto(self.marks.mark_in))
         self.cut_bar.goto_out_btn.clicked.connect(lambda: self._goto(self.marks.mark_out))
         self.cut_bar.export_btn.clicked.connect(self._export)
+        self.transport.fullscreen_toggled.connect(self.fullscreen_toggled)
+        self.player.video_info_changed.connect(
+            self._on_video_info, Qt.ConnectionType.QueuedConnection
+        )
+        self.player.audio_info_changed.connect(
+            self._on_audio_info, Qt.ConnectionType.QueuedConnection
+        )
 
+        # Tastenkürzel an mpv orientiert; feuern nur bei Fokus im Panel
         for key, fn in (
             ('I', self.set_in),
             ('O', self.set_out),
             (',', lambda: self.player.frame_step(backwards=True)),
             ('.', lambda: self.player.frame_step()),
             ('Space', self.player.toggle_pause),
+            ('Left', lambda: self.player.seek_relative(-5)),
+            ('Right', lambda: self.player.seek_relative(5)),
+            ('Up', lambda: self.player.seek_relative(60)),
+            ('Down', lambda: self.player.seek_relative(-60)),
+            ('M', self.player.toggle_mute),
+            ('9', lambda: self.player.add_volume(-2)),
+            ('0', lambda: self.player.add_volume(2)),
+            ('F', self.fullscreen_toggled.emit),
+            ('Escape', self.fullscreen_exit_requested.emit),
         ):
             sc = QShortcut(QKeySequence(key), self)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-            sc.activated.connect(fn)
+            sc.activated.connect(self._guarded(fn))
+
+    def _guarded(self, fn: Callable[[], None]) -> Callable[[], None]:
+        """Shortcut-Wrapper: nicht feuern, wenn ein Textfeld im Panel tippt."""
+
+        def run() -> None:
+            if isinstance(self.focusWidget(), QLineEdit):
+                return
+            fn()
+
+        return run
+
+    # --- Statuszeile ---
+
+    def _on_video_info(self, text: str) -> None:
+        self._video_info = text
+        self._update_status_line()
+
+    def _on_audio_info(self, text: str) -> None:
+        self._audio_info = text
+        self._update_status_line()
+
+    def _update_status_line(self) -> None:
+        parts = [p for p in (self._video_info, self._audio_info) if p]
+        self.status_line.setText(', '.join(parts))
 
     # --- Marken-Delegation (Logik im MarksController) ---
 

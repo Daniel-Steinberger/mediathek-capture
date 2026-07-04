@@ -132,6 +132,24 @@ class TestMainWindow:
         asyncio.run(scenario(NtpStatus(offset_s=None, checked_at=1.0, error='x')))
         assert 'nicht erreichbar' in window.ntp_label.text()
 
+    def test_player_fullscreen_roundtrip(self, window):
+        from PySide6.QtCore import Qt
+
+        assert not window.player_dock.isFloating()
+        window._toggle_player_fullscreen()
+        assert window.player_dock.isFloating()
+        assert window.player_dock.windowState() & Qt.WindowState.WindowFullScreen
+        window._toggle_player_fullscreen()
+        assert not window.player_dock.isFloating()  # vorheriger Zustand wiederhergestellt
+        assert not (window.player_dock.windowState() & Qt.WindowState.WindowFullScreen)
+
+    def test_fullscreen_signals_wired_and_idempotent(self, window):
+        window._set_player_fullscreen(False)  # bereits aus -> no-op
+        window.player_panel.fullscreen_toggled.emit()
+        assert window._player_fullscreen
+        window.player_panel.fullscreen_exit_requested.emit()
+        assert not window._player_fullscreen
+
     def test_close_event_shuts_down(self, window, fake_mpv):
         window.close()
         assert fake_mpv.instances[0].terminated

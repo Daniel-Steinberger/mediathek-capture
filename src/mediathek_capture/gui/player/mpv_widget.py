@@ -10,8 +10,10 @@ import ctypes
 import ctypes.util
 import locale
 import logging
+from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from ...storage.paths import data_dir
@@ -61,6 +63,9 @@ class MpvWidget(QWidget):
     position_changed = Signal(float)  # Sekunden
     duration_changed = Signal(float)
     playing_changed = Signal(bool)
+    video_info_changed = Signal(str)  # z.B. '1280x720'
+    audio_info_changed = Signal(str)  # z.B. 'aac 48 kHz stereo'
+    eof_reached = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -68,8 +73,12 @@ class MpvWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
         self.setStyleSheet('background-color: black;')
         self.setMinimumSize(320, 180)
+        # Klick auf das Video holt den Fokus, damit die Player-Shortcuts greifen
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.mpv: 'mpv.MPV | None' = None
         self._current_source: str | None = None
+        self._video_w = 0
+        self._video_h = 0
 
         if not MPV_AVAILABLE:
             layout = QVBoxLayout(self)
@@ -97,6 +106,8 @@ class MpvWidget(QWidget):
             osc=False,
             hr_seek='yes',
             force_seekable='yes',
+            # Timeshift: lokale m3u8 mit absoluten https-Segment-URLs
+            demuxer_lavf_o='protocol_whitelist=file,http,https,tcp,tls,crypto,data',
         )
 
         @self.mpv.property_observer('time-pos')
@@ -112,6 +123,51 @@ class MpvWidget(QWidget):
         @self.mpv.property_observer('pause')
         def _pause_observer(_name: str, value: bool | None) -> None:
             self.playing_changed.emit(not bool(value))
+
+        @self.mpv.property_observer('width')
+        def _width_observer(_name: str, value: float | None) -> None:
+            if value:
+                self._video_w = int(value)
+                self._emit_video_info()
+
+        @self.mpv.property_observer('height')
+        def _height_observer(_name: str, value: float | None) -> None:
+            if value:
+                self._video_h = int(value)
+                self._emit_video_info()
+
+        @self.mpv.property_observer('audio-params')
+        def _audio_observer(_name: str, value: Any) -> None:
+            self.audio_info_changed.emit(self._format_audio(value))
+
+        @self.mpv.property_observer('eof-reached')
+        def _eof_observer(_name: str, value: bool | None) -> None:
+            self.eof_reached.emit(bool(value))
+
+    def _emit_video_info(self) -> None:
+        if self._video_w and self._video_h:
+            self.video_info_changed.emit(f'{self._video_w}x{self._video_h}')
+
+    @staticmethod
+    def _format_audio(value: Any) -> str:
+        """Formatiert mpv audio-params (dict oder None) defensiv als Kurztext."""
+        if not isinstance(value, dict):
+            return ''
+        parts: list[str] = []
+        fmt = value.get('format')
+        if fmt:
+            parts.append(str(fmt))
+        rate = value.get('samplerate')
+        if rate:
+            parts.append(f'{rate / 1000:g} kHz')
+        channels = value.get('channels')
+        if channels:
+            parts.append(str(channels))
+        return ' '.join(parts)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        self.setFocus()
+        super().mousePressEvent(event)
 
     # --- Steuerung ---
 
@@ -152,6 +208,19 @@ class MpvWidget(QWidget):
     def frame_step(self, backwards: bool = False) -> None:
         if self.mpv and self._current_source:
             self.mpv.command('frame-back-step' if backwards else 'frame-step')
+
+    def toggle_mute(self) -> None:
+        if self.mpv:
+            self.mpv.mute = not self.mpv.mute
+
+    def add_volume(self, delta: int) -> None:
+        if self.mpv:
+            self.mpv.volume = max(0, min(130, int(self.mpv.volume) + delta))
+
+    def set_audio_language(self, lang: str | None) -> None:
+        """Bevorzugte Tonspur-Sprache (mpv alang), wirkt ab der nächsten Wiedergabe."""
+        if self.mpv:
+            self.mpv.alang = lang or ''
 
     @property
     def position_s(self) -> float:

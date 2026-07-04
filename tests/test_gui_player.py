@@ -28,6 +28,9 @@ class FakeMpv:
         self.seeks = []
         self.time_pos = None
         self.terminated = False
+        self.volume = 100
+        self.mute = False
+        self.alang = None
         FakeMpv.instances.append(self)
 
     def property_observer(self, name):
@@ -179,8 +182,71 @@ class TestMpvWidget:
         w.seek(1)
         w.seek_relative(1)
         w.frame_step()
+        w.toggle_mute()
+        w.add_volume(5)
+        w.set_audio_language('de')
         assert w.position_s == 0.0
         w.close_player()
+
+    def test_video_and_audio_info_signals(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        backend = fake_mpv.instances[0]
+        videos, audios, eofs = [], [], []
+        w.video_info_changed.connect(videos.append)
+        w.audio_info_changed.connect(audios.append)
+        w.eof_reached.connect(eofs.append)
+
+        backend.observers['width']('width', 1280)
+        assert videos == []  # Höhe fehlt noch
+        backend.observers['height']('height', 720)
+        assert videos == ['1280x720']
+        backend.observers['width']('width', None)  # ignoriert
+        backend.observers['height']('height', None)  # ignoriert
+
+        backend.observers['audio-params'](
+            'audio-params', {'format': 'floatp', 'samplerate': 48000, 'channels': 'stereo'}
+        )
+        backend.observers['audio-params']('audio-params', None)
+        assert audios == ['floatp 48 kHz stereo', '']
+
+        backend.observers['eof-reached']('eof-reached', True)
+        backend.observers['eof-reached']('eof-reached', None)
+        assert eofs == [True, False]
+
+    def test_format_audio_partial_dicts(self):
+        fmt = mw.MpvWidget._format_audio
+        assert fmt(None) == ''
+        assert fmt({'format': 'aac'}) == 'aac'
+        assert fmt({'samplerate': 44100}) == '44.1 kHz'
+        assert fmt({'channels': '5.1'}) == '5.1'
+        assert fmt({}) == ''
+
+    def test_mute_volume_and_audio_language(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        backend = fake_mpv.instances[0]
+
+        w.toggle_mute()
+        assert backend.mute is True
+        w.toggle_mute()
+        assert backend.mute is False
+
+        w.add_volume(50)  # 100 -> 130 (geklemmt)
+        assert backend.volume == 130
+        w.add_volume(-200)  # -> 0 (geklemmt)
+        assert backend.volume == 0
+
+        w.set_audio_language('de')
+        assert backend.alang == 'de'
+        w.set_audio_language(None)
+        assert backend.alang == ''
+
+    def test_click_grabs_focus(self, qtbot, fake_mpv):
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        assert w.focusPolicy() == Qt.FocusPolicy.StrongFocus
+        w.mousePressEvent(press_at(w, 10))  # darf nicht crashen (setFocus offscreen)
 
 
 class TestModuleImportFallbacks:
@@ -344,6 +410,21 @@ class TestTransportBar:
         bar.timeline.resize(120, 36)
         bar.timeline.mousePressEvent(press_at(bar.timeline, 60))
         assert any(ref == 'absolute' for _, ref in backend.seeks)
+
+    def test_mute_and_fullscreen_buttons(self, qtbot, fake_mpv):
+        player = mw.MpvWidget()
+        qtbot.addWidget(player)
+        bar = TransportBar(player)
+        qtbot.addWidget(bar)
+        backend = fake_mpv.instances[0]
+
+        bar.mute_btn.click()
+        assert backend.mute is True
+
+        toggles = []
+        bar.fullscreen_toggled.connect(lambda: toggles.append(True))
+        bar.fullscreen_btn.click()
+        assert toggles == [True]
 
 
 class TestFinalGaps:

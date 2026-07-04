@@ -60,6 +60,8 @@ class MainWindow(QMainWindow):
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
         self.player_dock = dock
         _tooltip_float_button(dock)
+        self._player_fullscreen = False
+        self._dock_was_floating = False
 
         # Views
         self.channels_view = ChannelsView()
@@ -104,6 +106,10 @@ class MainWindow(QMainWindow):
         self.search_view.timer_created.connect(self.timers_view.refresh)
         self.recordings_view.play_requested.connect(self._play_file)
         self.recordings_view.cut_requested.connect(self._open_cut)
+        self.player_panel.fullscreen_toggled.connect(self._toggle_player_fullscreen)
+        self.player_panel.fullscreen_exit_requested.connect(
+            lambda: self._set_player_fullscreen(False)
+        )
         self.services.connectivity_changed.connect(self._on_connectivity)
         self.services.timer_event.connect(self._on_timer_event)
         self.services.power_status_changed.connect(self.power_label.setText)
@@ -141,6 +147,29 @@ class MainWindow(QMainWindow):
     def _open_cut(self, session_id: str) -> None:
         self.player_dock.raise_()
         self.player_panel.load_session(session_id)
+
+    # --- Vollbild ---
+
+    def _toggle_player_fullscreen(self) -> None:
+        self._set_player_fullscreen(not self._player_fullscreen)
+
+    def _set_player_fullscreen(self, on: bool) -> None:
+        """Vollbild über das schwebende Dock, ohne das MpvWidget umzuhängen.
+
+        Reparenting würde das wid-Embedding auf X11 gefährden; das Floating
+        des Docks erhält das native Fenster (wird heute schon genutzt).
+        """
+        if on == self._player_fullscreen:
+            return
+        dock = self.player_dock
+        if on:
+            self._dock_was_floating = dock.isFloating()
+            dock.setFloating(True)
+            dock.showFullScreen()
+        else:
+            dock.showNormal()
+            dock.setFloating(self._dock_was_floating)
+        self._player_fullscreen = on
 
     # --- Status ---
 
