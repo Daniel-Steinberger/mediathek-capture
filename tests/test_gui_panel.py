@@ -119,6 +119,11 @@ class TestPlayerPanel:
         panel.transport.maximize_btn.click()
         assert toggles == [True]
 
+    def test_video_click_focuses_player(self, panel, qtbot):
+        panel.show()
+        panel.player.clicked.emit()  # kommt real aus dem mpv-Input-Binding
+        qtbot.waitUntil(panel.player.hasFocus, timeout=1000)
+
     def test_double_click_on_video_toggles_fullscreen(self, panel):
         toggles = []
         panel.fullscreen_toggled.connect(lambda: toggles.append(True))

@@ -82,6 +82,12 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   ffmpeg-Mini-Clips, pytest-qt offscreen mit Fake-mpv
 
 ### Fixed
+- GUI: Nach dem Verlassen von Vollbild/Maximierung lag der Tastaturfokus
+  nicht mehr beim Player und ließ sich per Klick ins Video nicht
+  zurückholen (das native mpv-Fenster schluckt Mausklicks, bevor Qt sie
+  sieht). Der Fokus wird jetzt beim Betreten/Verlassen explizit gesetzt,
+  und Klicks/Doppelklicks auf die Videofläche kommen über mpvs
+  Input-System zurück (Klick fokussiert, Doppelklick toggelt Vollbild)
 - GUI: Der Livestream fror kurz ein, sobald der Timeshift bereit war
   (automatischer Wechsel auf die große Timeshift-Playlist). Die Wiedergabe
   bleibt jetzt ununterbrochen auf dem Livestream; erst ein Seek in die

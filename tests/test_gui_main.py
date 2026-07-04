@@ -165,6 +165,7 @@ class TestMainWindow:
         assert dock.widget() is panel  # Panel ist zurück im Dock
         assert not dock.isHidden()
         assert panel.transport.isVisibleTo(panel)  # Bedienelemente wieder da
+        assert window.focusWidget() is window.player  # Tastatur wieder beim Player
 
     def test_player_maximized_keeps_controls(self, window, qtbot):
         panel = window.player_panel

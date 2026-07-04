@@ -66,6 +66,7 @@ class MpvWidget(QWidget):
     video_info_changed = Signal(str)  # z.B. '1280x720'
     audio_info_changed = Signal(str)  # z.B. 'aac 48 kHz stereo'
     eof_reached = Signal(bool)
+    clicked = Signal()  # Klick ins Video (holt den Tastaturfokus)
     double_clicked = Signal()  # Doppelklick ins Video (Vollbild-Toggle, wie mpv)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -146,6 +147,24 @@ class MpvWidget(QWidget):
         @self.mpv.property_observer('eof-reached')
         def _eof_observer(_name: str, value: bool | None) -> None:
             self.eof_reached.emit(bool(value))
+
+        # Mausklicks auf der Videofläche erreichen Qt nicht (das native
+        # mpv-Fenster schluckt sie); über mpvs Input-System zurückholen.
+        # Die Callbacks laufen im mpv-Thread -> nur Signale emittieren.
+        self.mpv.register_key_binding('MBTN_LEFT', self._on_mpv_click)
+        self.mpv.register_key_binding('MBTN_LEFT_DBL', self._on_mpv_double_click)
+
+    def _on_mpv_click(
+        self, state: str, _name: str | None, _char: str | None, _scale: Any, _arg: Any
+    ) -> None:
+        if state.startswith('d'):  # nur der Tasten-Druck, nicht das Loslassen
+            self.clicked.emit()
+
+    def _on_mpv_double_click(
+        self, state: str, _name: str | None, _char: str | None, _scale: Any, _arg: Any
+    ) -> None:
+        if state.startswith('d'):
+            self.double_clicked.emit()
 
     def _emit_video_info(self) -> None:
         if self._video_w and self._video_h:

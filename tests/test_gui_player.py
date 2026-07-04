@@ -32,7 +32,11 @@ class FakeMpv:
         self.mute = False
         self.alang = None
         self.start = 'none'
+        self.key_bindings = {}
         FakeMpv.instances.append(self)
+
+    def register_key_binding(self, keydef, callback_or_cmd, mode='force'):
+        self.key_bindings[keydef] = callback_or_cmd
 
     def property_observer(self, name):
         def decorator(fn):
@@ -265,6 +269,24 @@ class TestMpvWidget:
         w.double_clicked.connect(lambda: clicks.append(True))
         w.mouseDoubleClickEvent(press_at(w, 10))
         assert clicks == [True]
+
+    def test_mpv_mouse_bindings_emit_signals(self, qtbot, fake_mpv):
+        """Klicks auf die Videofläche schluckt das native mpv-Fenster;
+        sie kommen über mpvs Input-System als Key-Binding zurück."""
+        w = mw.MpvWidget()
+        qtbot.addWidget(w)
+        backend = fake_mpv.instances[0]
+        clicks, doubles = [], []
+        w.clicked.connect(lambda: clicks.append(True))
+        w.double_clicked.connect(lambda: doubles.append(True))
+
+        backend.key_bindings['MBTN_LEFT']('d-', 'MBTN_LEFT', None, None, None)
+        backend.key_bindings['MBTN_LEFT']('u-', 'MBTN_LEFT', None, None, None)  # ignoriert
+        assert clicks == [True]
+
+        backend.key_bindings['MBTN_LEFT_DBL']('d-', 'MBTN_LEFT_DBL', None, None, None)
+        backend.key_bindings['MBTN_LEFT_DBL']('u-', 'MBTN_LEFT_DBL', None, None, None)
+        assert doubles == [True]
 
 
 class TestModuleImportFallbacks:

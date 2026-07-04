@@ -130,6 +130,13 @@ das gemeinsame Zeitfenster.
 - **mpv-Dauer hinkt der Live-Kante hinterher**: die Timeline nutzt die von
   der TimeshiftSource gemeldete Dauer als Untergrenze
   (`TransportBar.min_duration`).
+- **Mausklicks auf der wid-eingebetteten Videofläche erreichen Qt nicht**:
+  X11 liefert sie an das tiefste Kindfenster (mpvs), sie propagieren nicht
+  zum Qt-Widget hoch. `mousePressEvent`/`mouseDoubleClickEvent` auf dem
+  MpvWidget feuern also nur, wenn kein Video läuft. Lösung: Klicks über
+  mpvs Input-System zurückholen (`register_key_binding('MBTN_LEFT', ...)`
+  bzw. `MBTN_LEFT_DBL`); die Callbacks laufen im mpv-Thread, dort nur
+  Qt-Signale emittieren.
 - **wid-Embedding und Vollbild** (auf XFCE/X11 verifiziert): Das native
   mpv-Fenster übersteht Reparenting zwischen Top-Levels (Floating des
   Docks ebenso wie das Umhängen des Panels), die wid bleibt gültig.

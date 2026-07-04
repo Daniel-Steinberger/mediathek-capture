@@ -203,6 +203,9 @@ class MainWindow(QMainWindow):
             assert self._fs_window is not None  # Invariante: beim Eintritt gesetzt
             self._fs_window.close()
             self._fs_window = None
+            # das Schließen des Vollbildfensters lässt den Fokus verwaisen
+            self.activateWindow()
+            self.player.setFocus()
             return
         if prev is None:
             fs = QWidget(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
@@ -232,6 +235,7 @@ class MainWindow(QMainWindow):
             # überschreiben
             QTimer.singleShot(50, apply_geometry)
         fs.raise_()
+        self.player.setFocus()  # Tastenkürzel (Esc/F) sofort nutzbar
 
     # --- Status ---
 

@@ -87,6 +87,7 @@ class PlayerPanel(QWidget):
         self.transport.fullscreen_toggled.connect(self.fullscreen_toggled)
         self.transport.maximize_toggled.connect(self.maximize_toggled)
         self.player.double_clicked.connect(self.fullscreen_toggled)
+        self.player.clicked.connect(self.player.setFocus, Qt.ConnectionType.QueuedConnection)
         self.player.video_info_changed.connect(
             self._on_video_info, Qt.ConnectionType.QueuedConnection
         )
