@@ -49,6 +49,7 @@ class FakeCdn:
         gaps: set[int] | None = None,
         query: str = '',
         with_pdt: bool = True,
+        fmp4: bool = False,
     ):
         self.window_start = window_start
         self.window_size = window_size
@@ -59,6 +60,7 @@ class FakeCdn:
         self.gaps = gaps or set()
         self.query = query
         self.with_pdt = with_pdt
+        self.fmp4 = fmp4
         self.requests: list[str] = []
         self.head_status_override: int | None = None
         self.playlist_failures = 0  # nächste N Playlist-Abrufe scheitern (503)
@@ -73,6 +75,10 @@ class FakeCdn:
     def advance(self, count: int = 1) -> None:
         """Live-Fortschritt: Fenster rückt weiter."""
         self.window_start += count
+
+    def rotate_token(self, new_query: str) -> None:
+        """Token-Rotation: neue Playlist-Abrufe tragen die neue Query."""
+        self.query = new_query
 
     def _master(self) -> str:
         lines = ['#EXTM3U', '#EXT-X-VERSION:4']
@@ -100,6 +106,9 @@ class FakeCdn:
             f'#EXT-X-TARGETDURATION:{int(self.seg_duration)}',
             f'#EXT-X-MEDIA-SEQUENCE:{self.window_start}',
         ]
+        if self.fmp4:
+            suffix = f'?{self.query}' if self.query else ''
+            lines.append(f'#EXT-X-MAP:URI="{self.BASE}/{kind}/init.mp4{suffix}"')
         for n in range(self.window_start, self.window_start + self.window_size):
             if self.with_pdt:
                 lines.append(
@@ -131,8 +140,10 @@ class FakeCdn:
                 return httpx.Response(503)
             kind = path.rsplit('/', 1)[-1].removesuffix('.m3u8')
             return httpx.Response(200, text=self._media(kind))
-        # Segment-Anfragen: /live/<kind>/seg_<n>.<ext>
+        # Segment-Anfragen: /live/<kind>/seg_<n>.<ext> bzw. init.mp4 (fMP4)
         name = path.rsplit('/', 1)[-1]
+        if name.startswith('init.'):
+            return httpx.Response(200, content=b'INIT')
         n = int(name.split('_')[1].split('.')[0])
         status = self._segment_status(n)
         if request.method == 'HEAD':

@@ -270,6 +270,41 @@ class TestProbeCommand:
         assert result.exit_code == 2
         assert 'zufällig' in result.output
 
+    def test_timeshift_success(self, cli_env, monkeypatch, tmp_path):
+        from types import SimpleNamespace
+
+        source = SimpleNamespace(
+            playlist_path=tmp_path / 'ts' / 'master.m3u8',
+            start_time=T0,
+            end_time=T0 + timedelta(hours=2),
+            duration_s=7200.0,
+        )
+
+        async def fake_build(client, monitor, cfg, ch, out_dir, **kw):
+            kw['on_progress']('probe läuft')
+            return source
+
+        monkeypatch.setattr(cli, 'build_timeshift', fake_build)
+        result = runner.invoke(cli.app, ['timeshift', 'zdf'])
+        assert result.exit_code == 0, result.output
+        assert 'master.m3u8' in result.output
+        assert 'protocol_whitelist' in result.output
+        assert '2.00 h' in result.output
+
+    def test_timeshift_unavailable(self, cli_env, monkeypatch):
+        from mediathek_capture.preview.timeshift import TimeshiftUnavailable
+
+        async def fake_build(*a, **kw):
+            raise TimeshiftUnavailable('kein Zeitanker')
+
+        monkeypatch.setattr(cli, 'build_timeshift', fake_build)
+        result = runner.invoke(cli.app, ['timeshift', 'zdf'])
+        assert result.exit_code == 2
+        assert 'kein Zeitanker' in result.output
+
+    def test_timeshift_without_stream(self, cli_env):
+        assert runner.invoke(cli.app, ['timeshift', 'srf1']).exit_code == 1
+
     def test_probe_without_stream_or_rendition(self, cli_env, monkeypatch):
         assert runner.invoke(cli.app, ['probe', 'srf1']).exit_code == 1
 

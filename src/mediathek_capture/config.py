@@ -24,6 +24,8 @@ class AppConfig(BaseModel):
     probe_max_lookback_s: int = 12 * 3600
     probe_concurrency: int = 4
     probe_window_k: int = 3
+    # Timeshift-Vorschau: Abstand zur Live-Kante (frische Segmente können 404 sein)
+    timeshift_hold_back_segments: int = 3
     # EPG
     epg_ttl_s: int = 6 * 3600
     # NTP

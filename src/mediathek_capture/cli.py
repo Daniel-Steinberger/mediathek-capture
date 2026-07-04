@@ -25,6 +25,7 @@ from .hls.playlist import load_master, load_media
 from .net import ConnectivityMonitor, make_client
 from .power.manager import create_power_manager
 from .power.wake import probe_wake_command
+from .preview.timeshift import TimeshiftUnavailable, build_timeshift
 from .probing.prober import Prober
 from .probing.schema import SchemaNotRecognized, detect_template
 from .recorder.extend import extend_back, extend_forward
@@ -260,6 +261,47 @@ def probe(
         typer.echo(
             f'Rückschau: {result.lookback_s / 3600:.2f} h über das Playlist-Fenster hinaus'
             f' ({result.stats.requests} Probe-Requests)'
+        )
+
+    run_async(_run)
+
+
+@app.command()
+def timeshift(
+    sender: str,
+    quality: str = typer.Option('best', '--quality', '-q'),
+    audio_language: Optional[str] = typer.Option(None, '--audio-language', '-a'),
+) -> None:
+    """Timeshift-Playlist bauen: Seeken in die Vergangenheit ohne Download."""
+
+    async def _run(ctx: Ctx) -> None:
+        ch = get_channel(sender)
+        if not ch.master_url:
+            typer.echo(f'{ch.name}: kein Livestream hinterlegt')
+            raise typer.Exit(1)
+        out_dir = cache_dir() / 'timeshift' / ch.id
+        try:
+            source = await build_timeshift(
+                ctx.client,
+                ctx.monitor,
+                ctx.cfg,
+                ch,
+                out_dir,
+                quality=quality,
+                audio_language=audio_language,
+                on_progress=lambda msg: typer.echo(f'  {msg}'),
+            )
+        except TimeshiftUnavailable as e:
+            typer.echo(f'Timeshift nicht möglich: {e}')
+            raise typer.Exit(2) from None
+        typer.echo(f'Playlist: {source.playlist_path}')
+        typer.echo(
+            f'Zeitfenster: {source.start_time:%Y-%m-%d %H:%M:%S %Z} bis '
+            f'{source.end_time:%H:%M:%S %Z} ({source.duration_s / 3600:.2f} h)'
+        )
+        typer.echo(
+            'Abspielen z.B.: mpv --demuxer-lavf-o=protocol_whitelist='
+            'file,http,https,tcp,tls,crypto,data ' + shlex.quote(str(source.playlist_path))
         )
 
     run_async(_run)

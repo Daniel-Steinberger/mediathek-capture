@@ -7,6 +7,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- Timeshift-Vorschau ohne Download: `mcap timeshift <sender>` erzeugt eine
+  lokale VOD-Playlist, die per CDN-Probing alle noch verfügbaren Segmente
+  vom ältesten bis zur Live-Kante referenziert; mpv kann damit über den
+  gesamten Zeitraum in die Vergangenheit seeken. Neue Option
+  `timeshift_hold_back_segments` (Abstand zur Live-Kante, Default 3)
 - GUI: Vollbildmodus für den Player (Knopf ⛶ bzw. Taste F, Esc beendet)
 - GUI: Tastenkürzel im Player nach mpv-Vorbild (Space Pause, Pfeil
   links/rechts 5 s, hoch/runter 60 s, ,/. Frame-Schritte, M stumm,
