@@ -6,7 +6,6 @@ steuert In/Out-Marker auf dessen Timeline und startet den Schnitt-Export.
 
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -25,6 +24,7 @@ from ...ffmpeg.concat import build_preview
 from ...ffmpeg.cut import keyframe_cut, smart_cut
 from ...ffmpeg.runner import FfmpegError, keyframe_times
 from ..player.controls import TransportBar, fmt_time
+from ..player.marks import MarksController
 from ..services import AppServices, run_bg
 
 
@@ -38,9 +38,7 @@ class CutView(QWidget):
         self.player = transport.player
         self.session_id: str | None = None
         self.preview_path: Path | None = None
-        self.keyframes: list[float] = []
-        self.mark_in: float | None = None
-        self.mark_out: float | None = None
+        self.marks = MarksController(self)
 
         self.info = QLabel("Keine Aufnahme geladen, in 'Aufnahmen' auf ✂ Schneiden klicken.")
         self.info.setWordWrap(True)
@@ -94,11 +92,37 @@ class CutView(QWidget):
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
 
+    # --- Marken-Delegation (Logik im MarksController) ---
+
+    @property
+    def mark_in(self) -> float | None:
+        return self.marks.mark_in
+
+    @mark_in.setter
+    def mark_in(self, value: float | None) -> None:
+        self.marks.mark_in = value
+
+    @property
+    def mark_out(self) -> float | None:
+        return self.marks.mark_out
+
+    @mark_out.setter
+    def mark_out(self, value: float | None) -> None:
+        self.marks.mark_out = value
+
+    @property
+    def keyframes(self) -> list[float]:
+        return self.marks.keyframes
+
+    @keyframes.setter
+    def keyframes(self, times: list[float]) -> None:
+        self.marks.set_keyframes(times)
+
     # --- Laden ---
 
     def load_session(self, session_id: str) -> None:
         self.session_id = session_id
-        self.mark_in = self.mark_out = None
+        self.marks.clear()
         self._update_labels()
         session = self.services.store.load(session_id)
         self.info.setText(f'<b>{session.title}</b>, baue Vorschau ...')
@@ -120,15 +144,11 @@ class CutView(QWidget):
     # --- Marker ---
 
     def set_in(self) -> None:
-        self.mark_in = self.player.position_s
-        if self.mark_out is not None and self.mark_out <= self.mark_in:
-            self.mark_out = None
+        self.marks.set_in(self.player.position_s)
         self._update_labels()
 
     def set_out(self) -> None:
-        self.mark_out = self.player.position_s
-        if self.mark_in is not None and self.mark_in >= self.mark_out:
-            self.mark_in = None
+        self.marks.set_out(self.player.position_s)
         self._update_labels()
 
     def _goto(self, t: float | None) -> None:
@@ -146,17 +166,7 @@ class CutView(QWidget):
         self._update_snap_info()
 
     def _update_snap_info(self) -> None:
-        if self.mark_in is None or not self.keyframes:
-            self.snap_label.setText('')
-            return
-        i = bisect_right(self.keyframes, self.mark_in) - 1
-        snap_before = self.keyframes[max(0, i)]
-        j = bisect_left(self.keyframes, self.mark_in)
-        snap_after = self.keyframes[j] if j < len(self.keyframes) else snap_before
-        self.snap_label.setText(
-            f'Keyframe-Cut beginnt beim Keyframe davor: {fmt_time(snap_before)} '
-            f'(nächster: {fmt_time(snap_after)}). Framegenau → Smart-Cut aktivieren.'
-        )
+        self.snap_label.setText(self.marks.snap_text())
 
     # --- Export ---
 
