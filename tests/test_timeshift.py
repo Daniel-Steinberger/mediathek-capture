@@ -12,6 +12,7 @@ from mediathek_capture.preview.timeshift import (
     build_timeshift,
     epg_blocks,
     refresh_timeshift,
+    write_timeshift_window,
 )
 
 from .conftest import T0, FakeCdn, make_client_for
@@ -243,6 +244,38 @@ class TestAudioFallback:
         cdn = BrokenAudioCdn(oldest_available=1000)
         with pytest.raises(TimeshiftUnavailable):
             await build(cdn, cfg, tmp_path)
+
+
+class TestWindowPlaylist:
+    async def test_window_starts_near_target(self, cfg, tmp_path):
+        cdn = FakeCdn(oldest_available=900, query='tok=abc')
+        source = await build(cdn, cfg, tmp_path)
+
+        path, window_start = write_timeshift_window(source, 200.0)
+        # Vorlauf 30 s, 4-s-Segmente: Fenster ab (200-30)//4*4 = 168 s
+        assert window_start == 168.0
+        assert path == source.playlist_path
+        video_text = (tmp_path / 'ts' / 'video.m3u8').read_text()
+        first = source.oldest_n + int(window_start / 4)
+        assert f'seg_{first:08d}.ts' in video_text
+        assert f'seg_{first - 1:08d}.ts' not in video_text  # nichts davor
+        assert f'seg_{source.edge_n:08d}.ts' in video_text  # bis zur Live-Kante
+        audio_text = (tmp_path / 'ts' / 'audio.m3u8').read_text()
+        assert f'seg_{first:08d}.aac' in audio_text
+        assert f'seg_{first - 1:08d}.aac' not in audio_text
+
+    async def test_window_clamps_at_playlist_start(self, cfg, tmp_path):
+        cdn = FakeCdn(oldest_available=995)
+        source = await build(cdn, cfg, tmp_path)
+        _path, window_start = write_timeshift_window(source, 10.0)  # Ziel - Vorlauf < 0
+        assert window_start == 0.0
+
+    async def test_window_with_fmp4_keeps_init(self, cfg, tmp_path):
+        cdn = FakeCdn(fmp4=True, query='tok=1', oldest_available=1000)
+        source = await build(cdn, cfg, tmp_path)
+        write_timeshift_window(source, 20.0)
+        video_text = (tmp_path / 'ts' / 'video.m3u8').read_text()
+        assert '#EXT-X-MAP:URI=' in video_text  # Init-URL bleibt im Fenster erhalten
 
 
 class TestTimeMapping:

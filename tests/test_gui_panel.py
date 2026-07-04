@@ -35,6 +35,13 @@ class PanelUnderTest(PlayerPanel):
     status_log: list
 
 
+def qtbot_pump(widget) -> None:
+    """Queued-Verbindungen (Signale aus dem mpv-Thread) abarbeiten."""
+    from PySide6.QtCore import QCoreApplication
+
+    QCoreApplication.processEvents()
+
+
 def _record_status(p: PanelUnderTest) -> None:
     p.status_log = []
     p.status_message.connect(p.status_log.append)
@@ -179,21 +186,36 @@ class TestPlayerPanel:
         source = panel._timeshift
         assert source is not None
 
-        # Seek in die Vergangenheit wechselt auf die Timeshift-Playlist
+        # Seek in die Vergangenheit öffnet ein Playlist-Fenster ab kurz vor
+        # dem Ziel (schnelles Öffnen statt Probing am 12-h-Anfang)
         panel.transport.timeline.seek_requested.emit(42.0)
         assert panel._timeshift_playing
         assert backend.played[-1].endswith('.m3u8') and 'timeshift' in backend.played[-1]
-        assert backend.start == '42.000'
-        assert panel.transport.position_offset == 0.0
+        offset = panel.transport.position_offset
+        assert offset == 12.0  # int((42-30)/4)*4 bei 4-s-Segmenten
+        assert float(backend.start) + offset == 42.0
+        assert 'Öffne Timeshift' in panel.status_log[-1]
+        panel.player.position_changed.emit(30.0)  # erster Frame leert den Status
+        qtbot_pump(panel)
+        assert panel.status_log[-1] == ''
+        panel.player.position_changed.emit(31.0)  # weitere Frames ändern nichts
+        qtbot_pump(panel)
+        assert panel.status_log[-1] == ''
 
-        # weiterer Seek in der Playlist ist ein normaler mpv-Seek
+        # weiterer Seek in der Playlist ist ein normaler mpv-Seek (Fenster-Koordinaten)
         panel.transport.timeline.seek_requested.emit(50.0)
-        assert (50.0, 'absolute') in backend.seeks
+        assert (50.0 - offset, 'absolute') in backend.seeks
+
+        # Seek VOR das Fenster fenstert neu
+        panel.transport.timeline.seek_requested.emit(5.0)
+        assert panel.transport.position_offset == 0.0
+        assert float(backend.start) == 5.0
 
         # Seek an die Live-Kante wechselt zurück zum echten Livestream
         panel.transport.timeline.seek_requested.emit(source.duration_s - 5)
         assert not panel._timeshift_playing
         assert backend.played[-1] == zdf_channel().master_url
+        assert 'Live-Kante' in panel.status_log[-1]
 
     def test_timeline_seek_near_live_stays_live(self, panel, fake_mpv):
         panel.play_live(zdf_channel())
@@ -216,20 +238,30 @@ class TestPlayerPanel:
         assert not panel._timeshift_playing
 
         # Rücksprung vor den Streamstart wechselt auf die Timeshift-Playlist
-        target = panel._current_pos() - 60
-        panel._seek_relative(-60)
+        target = panel._current_pos() - 600
+        panel._seek_relative(-600)
         assert panel._timeshift_playing
         assert 'timeshift' in backend.played[-1]
-        assert abs(float(backend.start) - target) < 0.5
+        offset = panel.transport.position_offset
+        assert abs(offset + float(backend.start) - target) < 0.5
 
         # in der Playlist ist ein relativer Sprung ein absoluter mpv-Seek
         backend.time_pos = 100.0
         panel._seek_relative(-5)
-        assert (95.0, 'absolute') in backend.seeks
+        assert (95.0, 'absolute') in backend.seeks  # Fenster-Versatz kürzt sich raus
 
-        # vor den Anfang wird auf 0 geklemmt
+        # Rücksprung vor das Fenster fenstert neu (kleinerer Versatz)
         backend.time_pos = 3.0
-        panel._seek_relative(-60)
+        panel._seek_relative(-600)
+        assert panel.transport.position_offset < offset
+
+    def test_relative_seek_clamps_at_start(self, panel, fake_mpv):
+        panel.play_live(zdf_channel())
+        backend = fake_mpv.instances[0]
+        panel.transport.timeline.seek_requested.emit(5.0)  # Fenster ab 0
+        assert panel.transport.position_offset == 0.0
+        backend.time_pos = 3.0
+        panel._seek_relative(-60)  # vor den Anfang -> auf 0 geklemmt
         assert (0.0, 'absolute') in backend.seeks
 
     def test_relative_seek_without_timeshift_passthrough(self, panel, fake_mpv):
@@ -293,10 +325,10 @@ class TestPlayerPanel:
         panel.play_live(zdf_channel())
         panel.transport.timeline.seek_requested.emit(42.0)  # auf die Playlist wechseln
         assert panel._timeshift_playing
-        assert panel.transport.position_offset == 0.0
+        offset = panel.transport.position_offset
         gui_services.cdn.advance(2)
         asyncio.run(panel._refresh_timeshift())
-        assert panel.transport.position_offset == 0.0  # kein Neu-Ankern nötig
+        assert panel.transport.position_offset == offset  # kein Neu-Ankern nötig
 
     def test_refresh_without_source_is_noop(self, panel):
         import asyncio

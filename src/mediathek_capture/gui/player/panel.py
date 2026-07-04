@@ -22,7 +22,13 @@ from ...ffmpeg.runner import FfmpegError, keyframe_times
 from ...hls.playlist import load_master
 from ...models import Channel, EpgEntry
 from ...preview.coverage import session_coverage
-from ...preview.timeshift import TimeshiftSource, build_timeshift, epg_blocks, refresh_timeshift
+from ...preview.timeshift import (
+    TimeshiftSource,
+    build_timeshift,
+    epg_blocks,
+    refresh_timeshift,
+    write_timeshift_window,
+)
 from ..services import AppServices, run_bg
 from .controls import TransportBar, fmt_time
 from .cut_bar import CutBar
@@ -61,6 +67,7 @@ class PlayerPanel(QWidget):
         self._live_channel: Channel | None = None
         self._timeshift: TimeshiftSource | None = None
         self._timeshift_playing = False  # False: Live-URL läuft, Playlist nur bei Bedarf
+        self._loading = False  # Quellwechsel läuft (Status wird beim ersten Frame geleert)
         self._epg_entries: list[EpgEntry] = []
         self._video_info = ''
         self._audio_info = ''
@@ -89,6 +96,9 @@ class PlayerPanel(QWidget):
         self.transport.maximize_toggled.connect(self.maximize_toggled)
         self.player.double_clicked.connect(self.fullscreen_toggled)
         self.player.clicked.connect(self.player.setFocus, Qt.ConnectionType.QueuedConnection)
+        self.player.position_changed.connect(
+            self._on_player_position, Qt.ConnectionType.QueuedConnection
+        )
         self.player.video_info_changed.connect(
             self._on_video_info, Qt.ConnectionType.QueuedConnection
         )
@@ -142,6 +152,16 @@ class PlayerPanel(QWidget):
 
     def _status(self, text: str) -> None:
         self.status_message.emit(text)
+
+    def _status_loading(self, text: str) -> None:
+        """Meldung für einen laufenden Quellwechsel; verschwindet beim ersten Frame."""
+        self._loading = True
+        self.status_message.emit(text)
+
+    def _on_player_position(self, _pos: float) -> None:
+        if self._loading:
+            self._loading = False
+            self.status_message.emit('')
 
     def _on_video_info(self, text: str) -> None:
         self._video_info = text
@@ -319,13 +339,23 @@ class PlayerPanel(QWidget):
         if self._timeshift_playing:
             if near_live:
                 self._goto_live_edge()  # zurück zum echten Livestream
+            elif t < self.transport.position_offset:
+                self._open_timeshift_at(t)  # vor dem aktuellen Fenster: neu fenstern
             else:
-                self.player.seek(t)
+                self.player.seek(t - self.transport.position_offset)
         elif not near_live:
-            self._timeshift_playing = True
-            self.transport.position_offset = 0.0
-            self.player.play(str(source.playlist_path), start_s=t)
+            self._open_timeshift_at(t)
         # near_live ohne Timeshift-Wiedergabe: es läuft bereits live, nichts zu tun
+
+    def _open_timeshift_at(self, t: float) -> None:
+        """Timeshift-Playlist als Fenster ab der Zielposition öffnen."""
+        source = self._timeshift
+        assert source is not None
+        self._timeshift_playing = True
+        path, window_start = write_timeshift_window(source, t)
+        self.transport.position_offset = window_start
+        self._status_loading(f'Öffne Timeshift bei {source.time_at(t):%H:%M:%S} ...')
+        self.player.play(str(path), start_s=t - window_start)
 
     def _apply_timeshift_timeline(self) -> None:
         source = self._timeshift
@@ -375,6 +405,7 @@ class PlayerPanel(QWidget):
         if channel is None or self._timeshift is None:
             return
         self._timeshift_playing = False
+        self._status_loading('Wechsle zur Live-Kante ...')
         self.player.play(channel.master_url)
         self._anchor_live_position()
 

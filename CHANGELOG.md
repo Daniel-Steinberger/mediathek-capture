@@ -82,6 +82,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   ffmpeg-Mini-Clips, pytest-qt offscreen mit Fake-mpv
 
 ### Fixed
+- GUI: Der Sprung in die Vergangenheit öffnete spürbar langsam (mpv/ffmpeg
+  proben am Anfang der 12-h-Playlist). Beim Wechsel wird jetzt ein
+  Playlist-Fenster ab kurz vor der Zielposition geschrieben, das sofort
+  öffnet; die Statusleiste meldet den Quellwechsel ("Öffne Timeshift bei
+  HH:MM:SS ..."), bis das erste Bild da ist
 - GUI: Die Tastatur-Seeks (Pfeiltasten) und die ±5s-Knöpfe konnten im
   Timeshift nicht vor den Startzeitpunkt des Livestreams zurückspulen
   (mpv kennt nur den eigenen Puffer). Rücksprünge über den Puffer hinaus

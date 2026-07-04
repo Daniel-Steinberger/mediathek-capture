@@ -57,6 +57,8 @@ class TimeshiftSource:
     playlist_path: Path  # master.m3u8 (getrenntes Audio) oder video.m3u8
     out_dir: Path
     lookback_s: float
+    video_init_url: str | None = None  # fMP4-Init (EXT-X-MAP), falls vorhanden
+    audio_init_url: str | None = None
 
     @property
     def duration_s(self) -> float:
@@ -275,7 +277,42 @@ async def build_timeshift(
         playlist_path=playlist_path,
         out_dir=out_dir,
         lookback_s=lookback_s,
+        video_init_url=video_media.init_url,
+        audio_init_url=audio_media.init_url if audio_media else None,
     )
+
+
+def write_timeshift_window(
+    source: TimeshiftSource, start_pos_s: float, lead_s: float = 30.0
+) -> tuple[Path, float]:
+    """Playlists als Fenster ab kurz vor ``start_pos_s`` neu schreiben.
+
+    ffmpeg/mpv proben beim Öffnen am Playlist-Anfang; bei vielen Stunden
+    Historie hieße das: uralte Segmente laden, dann seeken. Ein Fenster,
+    das erst kurz vor der Zielposition beginnt (bis zur Live-Kante),
+    öffnet dagegen sofort. Rein lokal, kein Netzzugriff.
+
+    Liefert (playlist_path, fensterstart) mit fensterstart in
+    Timeline-Sekunden: Position im Fenster + fensterstart = Timeline.
+    """
+    seg = source.video_template.seg_duration
+    offset_segs = max(0, int((start_pos_s - lead_s) / seg))
+    first_n = source.oldest_n + offset_segs
+    window_start = offset_segs * seg
+    path = _write_playlists(
+        source.out_dir,
+        source.video,
+        source.audio,
+        source.video_template,
+        source.audio_template,
+        first_n,
+        source.edge_n,
+        source.video_init_url,
+        source.audio_init_url,
+        source.time_at(window_start),
+        source.end_time,
+    )
+    return path, window_start
 
 
 async def refresh_timeshift(
@@ -314,4 +351,10 @@ async def refresh_timeshift(
         source.start_time,
         end_time,
     )
-    return replace(source, edge_n=edge, end_time=end_time)
+    return replace(
+        source,
+        edge_n=edge,
+        end_time=end_time,
+        video_init_url=video_media.init_url,
+        audio_init_url=audio_media.init_url if audio_media else source.audio_init_url,
+    )
