@@ -418,10 +418,10 @@ class TestFmtTime:
         assert fmt_time(-3) == '0:00:00.000'
 
 
-def press_at(widget, x: float):
+def press_at(widget, x: float, y: float = 10):
     return QMouseEvent(
         QMouseEvent.Type.MouseButtonPress,
-        QPointF(x, 10),
+        QPointF(x, y),
         Qt.MouseButton.LeftButton,
         Qt.MouseButton.LeftButton,
         Qt.KeyboardModifier.NoModifier,
@@ -517,6 +517,55 @@ class TestTimeline:
         assert text is not None and text.endswith('\nTagesschau')
         text = tl.tooltip_text_at(100)  # hinter dem EPG-Block
         assert text is not None and 'Tagesschau' not in text
+
+    def test_click_on_epg_strip_seeks_to_programme_start(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.set_duration(100.0)
+        tl.set_epg_blocks([(10.0, 60.0, 'Tagesschau'), (60.0, 90.0, 'Wetter')])
+        tl.resize(101, tl.minimumHeight())
+        strip_y = tl._bar_height() + 5
+        seeks = []
+        tl.seek_requested.connect(seeks.append)
+
+        tl.mousePressEvent(press_at(tl, 50, strip_y))  # in 'Tagesschau'
+        assert seeks == [10.0]
+        tl.mousePressEvent(press_at(tl, 70, strip_y))  # in 'Wetter'
+        assert seeks == [10.0, 60.0]
+        tl.mousePressEvent(press_at(tl, 95, strip_y))  # hinter dem letzten Block
+        assert seeks == [10.0, 60.0]
+        # Klick in der Suchleiste darüber bleibt ein normaler Positions-Seek
+        tl.mousePressEvent(press_at(tl, 50, 10))
+        assert 45 < seeks[-1] < 55
+
+    def test_drag_on_epg_strip_does_not_scrub(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.set_duration(100.0)
+        tl.set_epg_blocks([(0.0, 100.0, 'Sendung')])
+        tl.resize(101, tl.minimumHeight())
+        seeks = []
+        tl.seek_requested.connect(seeks.append)
+        move = QMouseEvent(
+            QMouseEvent.Type.MouseMove,
+            QPointF(75, tl._bar_height() + 5),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        tl.mouseMoveEvent(move)
+        assert seeks == []
+
+    def test_tooltip_hints_epg_click_only_on_strip(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.set_duration(100.0)
+        tl.set_epg_blocks([(0.0, 100.0, 'Sendung')])
+        tl.resize(101, tl.minimumHeight())
+        on_strip = tl.tooltip_text_at(50, tl._bar_height() + 5)
+        assert on_strip is not None and 'Sendungsanfang' in on_strip
+        on_bar = tl.tooltip_text_at(50, 10)
+        assert on_bar is not None and 'Sendungsanfang' not in on_bar
 
     def test_hover_shows_tooltip(self, qtbot):
         tl = TimelineWidget()

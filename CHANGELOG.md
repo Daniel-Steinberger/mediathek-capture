@@ -7,6 +7,9 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Klick auf eine Sendung im EPG-Streifen der Timeline springt an den
+  Sendungsanfang (der Tooltip weist darauf hin); Klicks auf die Leiste
+  darüber seeken weiterhin zur Position
 - GUI: Optionaler Timeshift-Cache (Häkchen "Cache" in der Player-Steuerung,
   Option `timeshift_cache`): beim Schauen werden die Segmente lokal
   gespeichert und in der Timeline grün hinterlegt; eine spätere Aufnahme

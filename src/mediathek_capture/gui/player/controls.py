@@ -80,15 +80,26 @@ class TimelineWidget(QWidget):
     def set_mapper(self, mapper: TimeMapper) -> None:
         self.mapper = mapper
 
-    def tooltip_text_at(self, x: int) -> str | None:
+    def _bar_height(self) -> int:
+        return self.height() - (self.EPG_H if self.epg_blocks else 0)
+
+    def _epg_block_at(self, t: float) -> tuple[float, float, str] | None:
+        return next((b for b in self.epg_blocks if b[0] <= t < b[1]), None)
+
+    def tooltip_text_at(self, x: int, y: int = 0) -> str | None:
         """Tooltip-Text: Ausstrahlungszeit (falls zuordenbar), Position, Sendung."""
         if self.duration <= 0:
             return None
         t = self._t_for(x)
         wall = self.mapper.wall_time_for(t)
         head = fmt_time(t) if wall is None else f'{wall:%d.%m. %H:%M:%S} ({fmt_time(t)})'
-        title = next((b[2] for b in self.epg_blocks if b[0] <= t < b[1]), None)
-        return head if title is None else f'{head}\n{title}'
+        block = self._epg_block_at(t)
+        if block is None:
+            return head
+        text = f'{head}\n{block[2]}'
+        if y >= self._bar_height():  # Maus steht auf dem EPG-Streifen
+            text += '\nKlick springt zum Sendungsanfang'
+        return text
 
     def _x_for(self, t: float) -> int:
         if self.duration <= 0:
@@ -101,14 +112,23 @@ class TimelineWidget(QWidget):
         return max(0.0, min(1.0, x / (self.width() - 1))) * self.duration
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        if self.duration > 0:
-            self.seek_requested.emit(self._t_for(int(event.position().x())))
+        if self.duration <= 0:
+            return
+        x, y = int(event.position().x()), int(event.position().y())
+        if self.epg_blocks and y >= self._bar_height():
+            # Klick auf den EPG-Streifen springt zum Sendungsanfang
+            block = self._epg_block_at(self._t_for(x))
+            if block is not None:
+                self.seek_requested.emit(block[0])
+            return
+        self.seek_requested.emit(self._t_for(x))
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        if event.buttons() & Qt.MouseButton.LeftButton and self.duration > 0:
+        in_bar = int(event.position().y()) < self._bar_height()
+        if event.buttons() & Qt.MouseButton.LeftButton and self.duration > 0 and in_bar:
             self.seek_requested.emit(self._t_for(int(event.position().x())))
         elif not event.buttons():
-            text = self.tooltip_text_at(int(event.position().x()))
+            text = self.tooltip_text_at(int(event.position().x()), int(event.position().y()))
             if text:
                 QToolTip.showText(event.globalPosition().toPoint(), text, self)
 

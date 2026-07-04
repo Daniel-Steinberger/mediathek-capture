@@ -67,7 +67,9 @@ mpv spielt direkt vom CDN. Orientierung:
 
 - Der **Hover-Tooltip** auf der Zeitleiste zeigt die tatsächliche
   Ausstrahlungszeit (und die laufende Sendung) unter dem Mauszeiger.
-- Der **EPG-Streifen** unter der Leiste zeigt die Sendungen im Zeitraum.
+- Der **EPG-Streifen** unter der Leiste zeigt die Sendungen im Zeitraum;
+  ein Klick auf eine Sendung springt an ihren Anfang (Klicks auf die
+  Leiste darüber seeken normal zur Position).
 - **Grün hinterlegte** Bereiche liegen bereits lokal vor: als Aufnahme
   oder (bei aktivem Cache-Modus) im Timeshift-Cache.
 - „⇥ Live" (oder ein Klick ans Ende der Zeitleiste) wechselt zurück zum
