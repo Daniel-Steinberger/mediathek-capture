@@ -42,6 +42,7 @@ class TimelineWidget(QWidget):
         self.setMinimumHeight(self.BAR_H)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)  # Hover-Tooltip mit Ausstrahlungszeit
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)  # Klick holt die Tastatur in den Player
         self.duration = 0.0
         self.position = 0.0
         self.mark_in: float | None = None

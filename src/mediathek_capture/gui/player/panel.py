@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QLabel, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
 
 from ...ffmpeg.concat import build_preview
 from ...ffmpeg.cut import keyframe_cut, smart_cut
@@ -45,6 +45,8 @@ class PlayerPanel(QWidget):
     fullscreen_exit_requested = Signal()
     live_state_changed = Signal(bool)
     recording_started = Signal(str)  # session_id
+    status_message = Signal(str)  # Aktivität/Meldungen für die Statusleiste
+    av_info_changed = Signal(str)  # z.B. '1280x720, aac 48 kHz stereo'
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -64,12 +66,7 @@ class PlayerPanel(QWidget):
         self._audio_info = ''
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setInterval(TIMESHIFT_REFRESH_MS)
-        self._refresh_timer.timeout.connect(
-            lambda: run_bg(self._refresh_timeshift(), self.cut_bar.status.setText)
-        )
-
-        self.status_line = QLabel('')
-        self.status_line.setStyleSheet('color: #909090;')
+        self._refresh_timer.timeout.connect(lambda: run_bg(self._refresh_timeshift(), self._status))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -77,7 +74,6 @@ class PlayerPanel(QWidget):
         layout.addWidget(self.player, 1)
         layout.addWidget(self.transport)
         layout.addWidget(self.cut_bar)
-        layout.addWidget(self.status_line)
 
         self.cut_bar.in_btn.clicked.connect(self.set_in)
         self.cut_bar.out_btn.clicked.connect(self.set_out)
@@ -125,7 +121,7 @@ class PlayerPanel(QWidget):
         Auch die Layout-Ränder verschwinden, damit das Video randlos bis
         zum Bildschirmrand reicht.
         """
-        for w in (self.transport, self.cut_bar, self.status_line):
+        for w in (self.transport, self.cut_bar):
             w.setVisible(not on)
         margin = 0 if on else 4
         self._layout.setContentsMargins(margin, margin, margin, margin)
@@ -140,7 +136,10 @@ class PlayerPanel(QWidget):
 
         return run
 
-    # --- Statuszeile ---
+    # --- Status (wird in der Statusleiste des Hauptfensters angezeigt) ---
+
+    def _status(self, text: str) -> None:
+        self.status_message.emit(text)
 
     def _on_video_info(self, text: str) -> None:
         self._video_info = text
@@ -152,7 +151,7 @@ class PlayerPanel(QWidget):
 
     def _update_status_line(self) -> None:
         parts = [p for p in (self._video_info, self._audio_info) if p]
-        self.status_line.setText(', '.join(parts))
+        self.av_info_changed.emit(', '.join(parts))
 
     # --- Marken-Delegation (Logik im MarksController) ---
 
@@ -219,16 +218,18 @@ class PlayerPanel(QWidget):
         self._reset_playback_context()
         self._set_mode(PlayerMode.FILE)
         self.player.play(path)
+        self.player.setFocus()
 
     def play_live(self, channel: Channel) -> None:
         """Livestream sofort abspielen; Timeshift wird im Hintergrund gebaut."""
         self._reset_playback_context()
         self._live_channel = channel
         self.cut_bar.info.setText(f'<b>{channel.name}</b>, Livestream')
-        self.cut_bar.status.setText('')
+        self._status('')
         self._set_mode(PlayerMode.LIVE)
         self.player.play(channel.master_url)
-        run_bg(self._load_audio_options(channel), self.cut_bar.status.setText)
+        self.player.setFocus()
+        run_bg(self._load_audio_options(channel), self._status)
         run_bg(self._start_timeshift(channel), self._timeshift_failed)
 
     def stop_live(self) -> None:
@@ -253,7 +254,7 @@ class PlayerPanel(QWidget):
             self.services.cfg,
             channel,
             self.services.timeshift_dir(channel.id),
-            on_progress=lambda msg: self.cut_bar.status.setText(f'Timeshift: {msg}'),
+            on_progress=lambda msg: self._status(f'Timeshift: {msg}'),
         )
         current = self._live_channel
         if current is None or current.id != channel.id:
@@ -268,16 +269,15 @@ class PlayerPanel(QWidget):
         self._anchor_live_position()
         self.transport.seek_handler = self._seek_timeshift
         self._refresh_timer.start()
-        self.cut_bar.status.setText(
+        self._status('Timeshift bereit, lade EPG ...')
+        await self._load_epg(source)
+        self._status(
             f'Timeshift bereit: {source.lookback_s / 3600:.1f} h Rückschau, '
             'zum Zurückspulen in die Zeitleiste klicken'
         )
-        await self._load_epg(source)
 
     def _timeshift_failed(self, msg: str) -> None:
-        self.cut_bar.status.setText(
-            f'Timeshift nicht verfügbar ({msg}), Live-Wiedergabe ohne Rückspulen.'
-        )
+        self._status(f'Timeshift nicht verfügbar ({msg}), Live-Wiedergabe ohne Rückspulen.')
 
     def _anchor_live_position(self) -> None:
         """Anzeige-Versatz: mpv-Position der Live-URL auf die Timeline mappen.
@@ -361,7 +361,7 @@ class PlayerPanel(QWidget):
         now = datetime.now().astimezone()
         entry = next((e for e in self._epg_entries if e.start <= now < e.end), None)
         if entry is None:
-            self.cut_bar.status.setText('Keine EPG-Daten zur laufenden Sendung.')
+            self._status('Keine EPG-Daten zur laufenden Sendung.')
             return
         self.cut_bar.set_until(entry.end.astimezone())
 
@@ -371,8 +371,9 @@ class PlayerPanel(QWidget):
         self._set_mode(PlayerMode.SESSION)
         session = self.services.store.load(session_id)
         self.cut_bar.info.setText(f'<b>{session.title}</b>, baue Vorschau ...')
-        self.cut_bar.status.setText('')
-        run_bg(self._prepare(session_id), self.cut_bar.status.setText)
+        self._status(f'Baue Vorschau für {session.title} ...')
+        self.player.setFocus()
+        run_bg(self._prepare(session_id), self._status)
 
     async def _prepare(self, session_id: str) -> None:
         session = self.services.store.load(session_id)
@@ -385,6 +386,7 @@ class PlayerPanel(QWidget):
             f'{len(self.keyframes)} Keyframes. Mit I/O In- und Out-Punkt setzen, '
             f"',' / '.' für Frame-Schritte."
         )
+        self._status('')
         self.player.play(str(self.preview_path))
 
     def _install_session_mapper(self, session_id: str) -> None:
@@ -439,19 +441,19 @@ class PlayerPanel(QWidget):
     def _record_live(self) -> None:
         channel = self._live_channel
         if channel is None:
-            self.cut_bar.status.setText('Kein Livestream aktiv.')
+            self._status('Kein Livestream aktiv.')
             return
         start = self._recording_start_time()
         end = self.cut_bar.until_datetime()
         if end is not None and end <= start:
-            self.cut_bar.status.setText('Endzeit muss nach dem Startpunkt liegen.')
+            self._status('Endzeit muss nach dem Startpunkt liegen.')
             return
         quality = self.cut_bar.quality_box.currentText()
         audio_language = self.cut_bar.audio_box.currentData()
-        self.cut_bar.status.setText(f'Starte Aufnahme: {channel.name} ({quality})')
+        self._status(f'Starte Aufnahme: {channel.name} ({quality})')
         run_bg(
             self._start_recording(channel, start, end, quality, audio_language),
-            self.cut_bar.status.setText,
+            self._status,
         )
 
     async def _start_recording(
@@ -465,34 +467,34 @@ class PlayerPanel(QWidget):
         session = await self.services.start_past_recording(
             channel, start=start, end=end, quality=quality, audio_language=audio_language
         )
-        self.cut_bar.status.setText(f'Aufnahme läuft: {session.id}')
+        self._status(f'Aufnahme läuft: {session.id}')
         self.recording_started.emit(session.id)
 
     # --- Export ---
 
     def _export(self) -> None:
         if not (self.session_id and self.preview_path and self.preview_path.exists()):
-            self.cut_bar.status.setText('Keine Vorschau geladen.')
+            self._status('Keine Vorschau geladen.')
             return
         if self.mark_in is None or self.mark_out is None:
-            self.cut_bar.status.setText('Bitte In- und Out-Punkt setzen (I/O).')
+            self._status('Bitte In- und Out-Punkt setzen (I/O).')
             return
         session = self.services.store.load(self.session_id)
         name = self.cut_bar.name_edit.text().strip() or f'{session.title.replace(" ", "_")}_schnitt'
         out = self.services.store.path(self.session_id) / 'export' / f'{name}.mkv'
         smart = self.cut_bar.smart_check.isChecked()
-        self.cut_bar.status.setText(('Smart-Cut' if smart else 'Keyframe-Cut') + ' läuft ...')
-        run_bg(self._do_cut(out, smart), self.cut_bar.status.setText)
+        self._status(('Smart-Cut' if smart else 'Keyframe-Cut') + ' läuft ...')
+        run_bg(self._do_cut(out, smart), self._status)
 
     async def _do_cut(self, out: Path, smart: bool) -> None:
         assert self.preview_path and self.mark_in is not None and self.mark_out is not None
-        progress = lambda p: self.cut_bar.status.setText(f'Schneide: {p * 100:.0f} %')  # noqa: E731
+        progress = lambda p: self._status(f'Schneide: {p * 100:.0f} %')  # noqa: E731
         try:
             if smart:
                 await smart_cut(self.preview_path, out, self.mark_in, self.mark_out, progress)
             else:
                 await keyframe_cut(self.preview_path, out, self.mark_in, self.mark_out, progress)
         except FfmpegError as e:
-            self.cut_bar.status.setText(f'Schnitt fehlgeschlagen: {e}')
+            self._status(f'Schnitt fehlgeschlagen: {e}')
             return
-        self.cut_bar.status.setText(f'Fertig: {out}')
+        self._status(f'Fertig: {out}')

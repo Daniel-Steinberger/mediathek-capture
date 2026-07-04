@@ -34,18 +34,20 @@ die GUI lädt sie beim Start automatisch.
 
 ## Die Oberfläche
 
-- **Links**: Senderliste mit Filterfeld, gruppiert nach ARD/ZDF/Dritte/
-  WDR Lokalzeit/ORF/SRF. Darunter der Knopf „▶ Livestream" (wechselt bei
-  laufender Wiedergabe zu „⏹ Livestream stoppen").
+- **Links**: Senderliste mit Filterfeld (fokussieren per Klick oder
+  `Strg+F`, `Esc` gibt die Tastatur an den Player zurück), gruppiert nach
+  ARD/ZDF/Dritte/WDR Lokalzeit/ORF/SRF. Darunter der Knopf „▶ Livestream"
+  (wechselt bei laufender Wiedergabe zu „⏹ Livestream stoppen").
 - **Mitte**: Tabs *Programm (EPG)*, *Suche*, *Aufnahmen*, *Timer*.
 - **Unten**: Player-Dock, die zentrale Steuerfläche: Zeitleiste mit
   In-/Out-Markern, Keyframe-Ticks, grüner Hinterlegung bereits
   heruntergeladener Zeiträume und EPG-Streifen; Transportleiste
   (Play/Pause, ±5 s, Frame vor/zurück, Stummschalten, Maximieren, Vollbild);
-  darunter je nach Modus die Schnitt- bzw. Aufnahme-Zeile und eine
-  Statuszeile mit Auflösung und Tonspur-Info. Der Knopf rechts oben im
-  Dock löst den Player als eigenes Fenster.
-- **Statusleiste**: Energie-Status („⏻ wachgehalten (2 Gründe)" bzw.
+  darunter je nach Modus die Schnitt- bzw. Aufnahme-Zeile. Der Knopf
+  rechts oben im Dock löst den Player als eigenes Fenster.
+- **Statusleiste**: links die laufende Aktivität (Timeshift-Probing,
+  EPG-Laden, Vorschau-Bau, Aufnahme-Meldungen); rechts Auflösung und
+  Tonspur der Wiedergabe, Energie-Status („⏻ wachgehalten (2 Gründe)" bzw.
   Aufwach-Status, siehe [Energieverwaltung](#energieverwaltung)), NTP-Status
   (weicht die Systemuhr >2 s ab, erscheint eine rote Warnung) und
   Online-Indikator (rot = Netzausfall, Aufnahmen pausieren und setzen
@@ -83,8 +85,10 @@ verfügbar").
 
 ### Tastenkürzel im Player
 
-Die Kürzel orientieren sich an mpv und greifen, sobald der Player den
-Fokus hat (ins Videobild klicken):
+Die Kürzel orientieren sich an mpv. Die Tastatur liegt standardmäßig
+beim Player (beim Start, nach Wiedergabe-Aktionen und nach Klick ins
+Video oder auf die Zeitleiste); das Senderfilter-Feld nimmt den Fokus
+nur per Klick oder `Strg+F` und gibt ihn mit `Esc` zurück:
 
 | Taste | Wirkung |
 |---|---|

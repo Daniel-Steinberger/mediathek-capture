@@ -62,6 +62,21 @@ class TestMainWindow:
         qtbot.addWidget(w)
         _tooltip_float_button(w)  # kein Knopf vorhanden -> no-op
 
+    def test_status_and_av_labels_wired(self, window):
+        window.player_panel.status_message.emit('Lade EPG ...')
+        assert window.activity_label.text() == 'Lade EPG ...'
+        window.player_panel.av_info_changed.emit('1280x720, aac 48 kHz stereo')
+        assert window.av_label.text() == '1280x720, aac 48 kHz stereo'
+
+    def test_filter_focus_shortcut_and_escape(self, window):
+        from PySide6.QtCore import Qt
+
+        # Suchfeld nimmt den Fokus nur auf Wunsch (kein Tab-/Startfokus)
+        assert window.channels_view.filter_edit.focusPolicy() == Qt.FocusPolicy.ClickFocus
+        window._focus_channel_filter()  # Strg+F-Handler
+        # Esc im Suchfeld gibt den Fokus an den Player zurück (Signal verdrahtet)
+        window.channels_view.filter_edit.escape_pressed.emit()
+
     def test_power_label_shows_status(self, window):
         assert window.power_label.text() == 'Suspend erlaubt'
         window.services.power_status_changed.emit('⏻ wachgehalten (1 Grund)')
@@ -144,7 +159,6 @@ class TestMainWindow:
         assert dock.isHidden()
         assert not panel.transport.isVisibleTo(panel)
         assert not panel.cut_bar.isVisibleTo(panel)
-        assert not panel.status_line.isVisibleTo(panel)
 
         window._toggle_player_fullscreen()
         assert window._fs_window is None

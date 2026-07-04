@@ -97,6 +97,22 @@ def select_channel(view: ChannelsView, channel_id: str) -> None:
 
 
 class TestChannelsView:
+    def test_filter_escape_unfocuses(self, qtbot):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QKeyEvent
+
+        view = ChannelsView()
+        qtbot.addWidget(view)
+        escapes = []
+        view.filter_edit.escape_pressed.connect(lambda: escapes.append(True))
+        esc = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+        view.filter_edit.keyPressEvent(esc)
+        assert escapes == [True]
+        # normale Taste geht weiter an das QLineEdit
+        a = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_A, Qt.KeyboardModifier.NoModifier, 'a')
+        view.filter_edit.keyPressEvent(a)
+        assert view.filter_edit.text() == 'a'
+
     def test_populate_and_filter(self, qtbot):
         view = ChannelsView()
         qtbot.addWidget(view)

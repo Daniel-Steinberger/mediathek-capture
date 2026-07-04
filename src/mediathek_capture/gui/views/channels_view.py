@@ -7,6 +7,7 @@ Aufnahme und Qualitäts-/Tonspurwahl liegen in der Player-Steuerung
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
@@ -21,14 +22,35 @@ from ...channels import all_channels
 from ...models import Channel
 
 
+class FilterLineEdit(QLineEdit):
+    """Suchfeld, das den Fokus nur auf Wunsch nimmt und per Esc wieder abgibt.
+
+    Tastatureingaben sollen standardmäßig beim Player landen; fokussiert
+    wird das Feld per Klick oder Strg+F (MainWindow), Esc entfokussiert.
+    """
+
+    escape_pressed = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape:
+            self.clearFocus()
+            self.escape_pressed.emit()
+            return
+        super().keyPressEvent(event)
+
+
 class ChannelsView(QWidget):
     preview_requested = Signal(object)  # Channel
     channel_selected = Signal(object)  # Channel
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.filter_edit = QLineEdit()
-        self.filter_edit.setPlaceholderText('Sender filtern ...')
+        self.filter_edit = FilterLineEdit()
+        self.filter_edit.setPlaceholderText('Sender filtern ... (Strg+F)')
         self.filter_edit.textChanged.connect(self._apply_filter)
 
         self.list = QListWidget()

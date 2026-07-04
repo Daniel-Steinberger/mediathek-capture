@@ -106,8 +106,6 @@ class CutBar(QWidget):
         live_lay.addWidget(self.live_edge_btn)
         live_lay.addWidget(self.record_btn)
 
-        self.status = QLabel('')
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.info)
@@ -115,7 +113,6 @@ class CutBar(QWidget):
         layout.addWidget(self.snap_label)
         layout.addWidget(self.export_row)
         layout.addWidget(self.live_row)
-        layout.addWidget(self.status)
         self.set_mode(PlayerMode.IDLE)
 
     def set_mode(self, mode: PlayerMode) -> None:

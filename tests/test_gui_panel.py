@@ -22,22 +22,30 @@ def fake_mpv(monkeypatch):
 @pytest.fixture
 def panel(qtbot, gui_services, fake_mpv, monkeypatch):
     monkeypatch.setattr(panel_mod, 'run_bg', sync_run_bg)
-    p = PlayerPanel(gui_services)
+    p = PanelUnderTest(gui_services)
+    _record_status(p)
     qtbot.addWidget(p)
     return p
 
 
-class PanelWithSession(PlayerPanel):
-    """Deklariert das dynamische Testattribut für ty."""
+class PanelUnderTest(PlayerPanel):
+    """Deklariert die dynamischen Testattribute für ty."""
 
     test_session: object
+    status_log: list
+
+
+def _record_status(p: PanelUnderTest) -> None:
+    p.status_log = []
+    p.status_message.connect(p.status_log.append)
 
 
 @pytest.fixture
 def cut_panel(qtbot, gui_services, fake_mpv, monkeypatch, segment_files):
     """PlayerPanel mit echter Mini-Session (reale ffmpeg-Verarbeitung)."""
     monkeypatch.setattr(panel_mod, 'run_bg', sync_run_bg)
-    p = PanelWithSession(gui_services)
+    p = PanelUnderTest(gui_services)
+    _record_status(p)
     qtbot.addWidget(p)
     p.test_session = make_media_session(
         gui_services.store, zdf_channel(), segment_files, audio=False
@@ -121,12 +129,10 @@ class TestPlayerPanel:
         panel.set_video_only(True)
         assert not panel.transport.isVisibleTo(panel)
         assert not panel.cut_bar.isVisibleTo(panel)
-        assert not panel.status_line.isVisibleTo(panel)
         assert panel._layout.contentsMargins().left() == 0  # randlos bis zum Bildschirmrand
         panel.set_video_only(False)
         assert panel.transport.isVisibleTo(panel)
         assert panel.cut_bar.isVisibleTo(panel)
-        assert panel.status_line.isVisibleTo(panel)
         assert panel._layout.contentsMargins().left() == 4
 
     def test_play_live_upgrades_to_timeshift(self, panel, fake_mpv, gui_services):
@@ -148,7 +154,7 @@ class TestPlayerPanel:
         assert not panel.cut_bar.export_row.isVisibleTo(panel)
         assert isinstance(panel.transport.timeline.mapper, TimeshiftMapper)
         assert panel._refresh_timer.isActive()
-        assert 'Timeshift bereit' in panel.cut_bar.status.text()
+        assert 'Timeshift bereit' in panel.status_log[-1]
         # Audio-Combo wurde aus der Master-Playlist (FakeCdn: Deutsch/de) befüllt
         labels = [
             panel.cut_bar.audio_box.itemText(i) for i in range(panel.cut_bar.audio_box.count())
@@ -212,7 +218,7 @@ class TestPlayerPanel:
         monkeypatch.setattr(panel_mod, 'build_timeshift', boom)
         panel.play_live(zdf_channel())
         assert panel.mode is PlayerMode.LIVE
-        assert 'Timeshift nicht verfügbar' in panel.cut_bar.status.text()
+        assert 'Timeshift nicht verfügbar' in panel.status_log[-1]
         assert fake_mpv.instances[0].played[-1] == zdf_channel().master_url
 
     def test_timeshift_discarded_after_stop(self, panel, monkeypatch):
@@ -302,7 +308,7 @@ class TestPlayerPanel:
 
     def test_programme_end_without_epg(self, panel):
         panel._until_programme_end()
-        assert 'Keine EPG-Daten' in panel.cut_bar.status.text()
+        assert 'Keine EPG-Daten' in panel.status_log[-1]
 
     def test_epg_errors_are_tolerated(self, panel, gui_services, monkeypatch):
         async def failing_get_day(*a, **kw):
@@ -311,7 +317,7 @@ class TestPlayerPanel:
         monkeypatch.setattr(gui_services.epg_cache, 'get_day', failing_get_day)
         panel.play_live(zdf_channel())
         assert panel._epg_entries == []
-        assert 'Timeshift bereit' in panel.cut_bar.status.text()
+        assert 'Timeshift bereit' in panel.status_log[-1]
 
     def test_mark_without_mapper_falls_back_to_now(self, panel):
         from datetime import datetime
@@ -370,7 +376,7 @@ class TestPlayerPanel:
         delta = calls['end'] - datetime.now().astimezone()
         assert timedelta(minutes=28) < delta < timedelta(minutes=31)
         assert started == ['S1']
-        assert 'Aufnahme läuft' in panel.cut_bar.status.text()
+        assert 'Aufnahme läuft' in panel.status_log[-1]
 
     def test_record_live_validates_end_time(self, panel, monkeypatch):
         from datetime import datetime, timedelta
@@ -383,24 +389,24 @@ class TestPlayerPanel:
             _to_qdatetime(datetime.now().astimezone() - timedelta(hours=1))
         )
         panel._record_live()
-        assert 'Endzeit muss nach dem Startpunkt liegen.' in panel.cut_bar.status.text()
+        assert 'Endzeit muss nach dem Startpunkt liegen.' in panel.status_log[-1]
 
     def test_record_live_without_stream(self, panel):
         panel._record_live()
-        assert 'Kein Livestream aktiv.' in panel.cut_bar.status.text()
+        assert 'Kein Livestream aktiv.' in panel.status_log[-1]
 
     def test_until_datetime_none_when_unchecked(self, panel):
         assert panel.cut_bar.until_datetime() is None
 
-    def test_status_line_combines_video_and_audio(self, panel, qtbot):
+    def test_av_info_combines_video_and_audio(self, panel, qtbot):
+        infos = []
+        panel.av_info_changed.connect(infos.append)
         panel.player.video_info_changed.emit('1280x720')
-        qtbot.waitUntil(lambda: panel.status_line.text() == '1280x720', timeout=1000)
+        qtbot.waitUntil(lambda: bool(infos) and infos[-1] == '1280x720', timeout=1000)
         panel.player.audio_info_changed.emit('aac 48 kHz stereo')
-        qtbot.waitUntil(
-            lambda: panel.status_line.text() == '1280x720, aac 48 kHz stereo', timeout=1000
-        )
+        qtbot.waitUntil(lambda: infos[-1] == '1280x720, aac 48 kHz stereo', timeout=1000)
         panel.player.video_info_changed.emit('')
-        qtbot.waitUntil(lambda: panel.status_line.text() == 'aac 48 kHz stereo', timeout=1000)
+        qtbot.waitUntil(lambda: infos[-1] == 'aac 48 kHz stereo', timeout=1000)
 
 
 class TestPanelCut:
@@ -432,10 +438,10 @@ class TestPanelCut:
     def test_export_requires_preview_and_marks(self, cut_panel):
         p = cut_panel
         p._export()
-        assert 'Keine Vorschau' in p.cut_bar.status.text()
+        assert 'Keine Vorschau' in p.status_log[-1]
         p.load_session(p.test_session.id)
         p._export()
-        assert 'In- und Out-Punkt' in p.cut_bar.status.text()
+        assert 'In- und Out-Punkt' in p.status_log[-1]
 
     def test_keyframe_cut_export(self, cut_panel):
         p = cut_panel
@@ -445,7 +451,7 @@ class TestPanelCut:
         p._export()
         out = p.services.store.path(p.test_session.id) / 'export' / 'schnitt-test.mkv'
         assert out.exists()
-        assert 'Fertig' in p.cut_bar.status.text()
+        assert 'Fertig' in p.status_log[-1]
 
     def test_smart_cut_export_default_name(self, cut_panel):
         p = cut_panel
@@ -453,7 +459,7 @@ class TestPanelCut:
         p.mark_in, p.mark_out = 0.7, 2.2
         p.cut_bar.smart_check.setChecked(True)
         p._export()
-        assert 'Fertig' in p.cut_bar.status.text()
+        assert 'Fertig' in p.status_log[-1]
 
     def test_cut_error_is_shown(self, cut_panel, monkeypatch):
         from mediathek_capture.ffmpeg.runner import FfmpegError
@@ -467,7 +473,7 @@ class TestPanelCut:
 
         monkeypatch.setattr(panel_mod, 'keyframe_cut', boom)
         p._export()
-        assert 'fehlgeschlagen' in p.cut_bar.status.text()
+        assert 'fehlgeschlagen' in p.status_log[-1]
 
     def test_shortcuts_trigger_player(self, cut_panel, fake_mpv):
         p = cut_panel

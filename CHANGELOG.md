@@ -54,6 +54,13 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
   Tooltip ("Playerfenster lösen")
 
 ### Changed
+- GUI: Die Tastatur liegt standardmäßig beim Player; das
+  Senderfilter-Feld nimmt den Fokus nur noch per Klick oder Strg+F und
+  gibt ihn mit Esc an den Player zurück
+- GUI: Die Statusmeldungen des Players (Timeshift-/EPG-/Export-Fortschritt)
+  und die Auflösungs-/Tonspur-Info stehen jetzt in der unteren
+  Statusleiste (links Aktivität, rechts A/V-Info neben Energie/NTP/online)
+  statt in eigenen Zeilen im Player
 - GUI: Der Schnitt-Tab ist in den Player gewandert. In-/Out-Punkte,
   Keyframe-Snap-Hinweis, Smart-Cut und Export befinden sich jetzt direkt
   unter der Player-Timeline; "✂ Schneiden" im Aufnahmen-Tab lädt die

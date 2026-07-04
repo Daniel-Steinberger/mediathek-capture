@@ -7,7 +7,7 @@ import logging
 from typing import Literal
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton,
     QDockWidget,
@@ -87,7 +87,11 @@ class MainWindow(QMainWindow):
         splitter.setSizes([300, 1100])
         self.setCentralWidget(splitter)
 
-        # Statusbar
+        # Statusbar: links laufende Aktivität, rechts A/V-Info + Systemstatus
+        self.activity_label = QLabel('')
+        self.statusBar().addWidget(self.activity_label, 1)
+        self.av_label = QLabel('')
+        self.av_label.setStyleSheet('color: #909090;')
         self.online_label = QLabel('● online')
         self.online_label.setStyleSheet('color: #4caf50;')
         self.ntp_label = QLabel('NTP: prüfe ...')
@@ -97,6 +101,7 @@ class MainWindow(QMainWindow):
             'Achtung: Bis systemd 256 kann Suspend vom selben Benutzer (D-Bus)\n'
             'Block-Inhibitoren umgehen; auf XFCE hilft die Session-PM-Kompatibilität.'
         )
+        self.statusBar().addPermanentWidget(self.av_label)
         self.statusBar().addPermanentWidget(self.power_label)
         self.statusBar().addPermanentWidget(self.ntp_label)
         self.statusBar().addPermanentWidget(self.online_label)
@@ -104,8 +109,11 @@ class MainWindow(QMainWindow):
         # Verdrahtung
         self.channels_view.preview_requested.connect(self._toggle_live)
         self.channels_view.channel_selected.connect(self.epg_view.set_channel)
+        self.channels_view.filter_edit.escape_pressed.connect(self.player.setFocus)
         self.player_panel.live_state_changed.connect(self.channels_view.set_live_running)
         self.player_panel.recording_started.connect(self._on_recording_started)
+        self.player_panel.status_message.connect(self.activity_label.setText)
+        self.player_panel.av_info_changed.connect(self.av_label.setText)
         self.epg_view.timer_created.connect(self.timers_view.refresh)
         self.search_view.timer_created.connect(self.timers_view.refresh)
         self.recordings_view.play_requested.connect(self._play_file)
@@ -117,8 +125,19 @@ class MainWindow(QMainWindow):
         self.services.timer_event.connect(self._on_timer_event)
         self.services.power_status_changed.connect(self.power_label.setText)
 
+        # Strg+F fokussiert das Senderfilter-Feld (Esc gibt den Fokus zurück)
+        focus_filter = QShortcut(QKeySequence('Ctrl+F'), self)
+        focus_filter.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        focus_filter.activated.connect(self._focus_channel_filter)
+        # Tastatur landet standardmäßig beim Player
+        QTimer.singleShot(0, self.player.setFocus)
+
         # Erst starten, wenn der qasync-Loop läuft
         QTimer.singleShot(0, lambda: run_bg(self._check_ntp()))
+
+    def _focus_channel_filter(self) -> None:
+        self.channels_view.filter_edit.setFocus()
+        self.channels_view.filter_edit.selectAll()
 
     # --- Aktionen ---
 
