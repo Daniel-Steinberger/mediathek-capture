@@ -188,7 +188,7 @@ Fehler und Lehren:
   high422, high444`), "Constrained"-Präfix entfernen, Unbekanntes
   weglassen (ffmpeg/cut.py::_x264_profile). Betrifft reale Streams.
 - **set-Iteration ist nichtdeterministisch**: Die Ring-Erkennung probierte
-  Basiswert-Kandidaten aus einem `set` — je nach Hash-Seed andere
+  Basiswert-Kandidaten aus einem `set`, je nach Hash-Seed andere
   Reihenfolge. Beim sichtbaren Umlauf ist der Basiswert beweisbar
   `min(vals)`; der Kandidaten-Loop wurde durch diese Herleitung ersetzt.
 - **Tote Zweige lieber löschen als vertesten**: `except CONNECTIVITY_ERRORS`
@@ -196,9 +196,9 @@ Fehler und Lehren:
   der `n in segs`-Check im Backfill ebenso (Range beginnt oberhalb von
   `max(segs)`). Branch-Coverage deckt solche Leichen zuverlässig auf.
 - **Leere HTTP-200-Antworten**: Der Segment-Downloader wertet 200 ohne
-  Body korrekt als Fehlschlag — Mocks müssen Inhalte liefern, sonst testet
+  Body korrekt als Fehlschlag, Mocks müssen Inhalte liefern, sonst testet
   man den falschen Pfad.
-- **Matroska + `-ss` (Input-Seek) landet auf Cue-Punkten** — bereits oben
+- **Matroska + `-ss` (Input-Seek) landet auf Cue-Punkten**, bereits oben
   dokumentiert, durch die ffmpeg-Integrationstests jetzt dauerhaft
   abgesichert (exakte Dauer-Assertions auf echte Mini-Clips).
 - **Qt/asyncio testbar machen**: `asyncio.create_task` in QObject-Konstruktoren
