@@ -128,6 +128,8 @@ nur per Klick oder `Strg+F` und gibt ihn mit `Esc` zurück:
 | `9` / `0` | Lautstärke leiser/lauter |
 | `F` / Doppelklick | Vollbild ein/aus (nur Bild, ohne Bedienelemente) |
 | `Esc` | Vollbild/Maximierung verlassen |
+| `Strg+F` | Senderfilter fokussieren (`Esc` gibt zurück) |
+| `Strg+Q` | Anwendung beenden |
 
 Zwei bildschirmfüllende Ansichten: **🗖 Maximieren** zeigt den Player als
 rahmenloses Fenster mit allen Bedienelementen; **⛶ Vollbild** (auch `F`

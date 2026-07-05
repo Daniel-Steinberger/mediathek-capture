@@ -257,3 +257,12 @@ class TestMainWindow:
     def test_close_event_shuts_down(self, window, fake_mpv):
         window.close()
         assert fake_mpv.instances[0].terminated
+
+    def test_ctrl_q_closes_window(self, window, fake_mpv):
+        from PySide6.QtGui import QShortcut
+
+        quit_sc = next(
+            sc for sc in window.findChildren(QShortcut) if sc.key().toString() == 'Ctrl+Q'
+        )
+        quit_sc.activated.emit()
+        assert fake_mpv.instances[0].terminated  # closeEvent lief (sauberer Shutdown)

@@ -21,6 +21,7 @@ from PySide6.QtCore import QMessageLogContext, QtMsgType, qInstallMessageHandler
 from PySide6.QtWidgets import QApplication
 
 from ..storage.paths import data_dir, log_dir
+from .icon import app_icon
 from .main_window import MainWindow
 from .services import AppServices
 
@@ -111,6 +112,7 @@ def run_gui() -> int:  # pragma: no cover - startet den blockierenden Qt-Eventlo
 
     app = QApplication(sys.argv)
     app.setApplicationName('mediathek-capture')
+    app.setWindowIcon(app_icon())
 
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)

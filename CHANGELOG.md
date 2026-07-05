@@ -7,6 +7,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Anwendungs-Icon (stilisierter Rekorder mit Timer-Uhr, Play-Dreieck
+  und Aufnahmepunkt) für Fenster und Taskleiste; SVG-Quelle liegt unter
+  `data/icon.svg`
+- GUI: Strg+Q beendet die Anwendung (mit sauberem Shutdown), Strg+F
+  fokussiert das Senderfilter-Feld
 - GUI: Alle Bedienelemente (Knöpfe, Checkboxen, Auswahl- und
   Eingabefelder, Tabs) haben jetzt erklärende Tooltips; ein Test erzwingt
   die Vollständigkeit

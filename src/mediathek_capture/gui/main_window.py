@@ -138,6 +138,10 @@ class MainWindow(QMainWindow):
         focus_filter = QShortcut(QKeySequence('Ctrl+F'), self)
         focus_filter.setContext(Qt.ShortcutContext.ApplicationShortcut)
         focus_filter.activated.connect(self._focus_channel_filter)
+        # Strg+Q beendet die Anwendung (löst den normalen closeEvent aus)
+        quit_shortcut = QShortcut(QKeySequence('Ctrl+Q'), self)
+        quit_shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        quit_shortcut.activated.connect(self.close)
         # Tastatur landet standardmäßig beim Player
         QTimer.singleShot(0, self.player.setFocus)
 

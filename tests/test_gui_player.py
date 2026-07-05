@@ -347,6 +347,32 @@ class TestAppPreload:
         assert os.environ['QT_QPA_PLATFORM'] == 'offscreen'
 
 
+class TestAppIcon:
+    def test_icon_has_all_sizes_and_colors(self, qtbot):
+        from PySide6.QtCore import QSize
+
+        from mediathek_capture.gui.icon import ICON_SIZES, LIGHT, RED, SLATE, _paint, app_icon
+
+        icon = app_icon()
+        assert not icon.isNull()
+        sizes = {(s.width(), s.height()) for s in icon.availableSizes()}
+        assert all((n, n) in sizes for n in ICON_SIZES)
+        assert not icon.pixmap(QSize(32, 32)).isNull()
+
+        img = _paint(64).toImage()
+        assert img.pixelColor(1, 1).alpha() == 0  # Ecke transparent
+        assert img.pixelColor(32, 47).getRgb() == SLATE.getRgb()  # Gehäuse
+        assert img.pixelColor(21, 36).getRgb() == LIGHT.getRgb()  # Uhr-Zifferblatt
+        assert img.pixelColor(43, 41).getRgb() == RED.getRgb()  # Aufnahmepunkt
+        assert img.pixelColor(41, 24).getRgb() == LIGHT.getRgb()  # Play-Dreieck
+
+    def test_small_variant_uses_bolder_glyphs(self, qtbot):
+        from mediathek_capture.gui.icon import RED, _paint
+
+        img = _paint(16).toImage()  # small-Zweig (kräftigere Glyphen)
+        assert img.pixelColor(11, 10).getRgb() == RED.getRgb()  # Punkt bei 16 px sichtbar
+
+
 class TestGuiLogging:
     @pytest.fixture
     def restore_root_logging(self):
