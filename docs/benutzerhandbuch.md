@@ -21,6 +21,14 @@ Hintergründe stehen in den [Erkenntnissen](erkenntnisse.md).
 
 ## Installation & Start
 
+Am einfachsten per **AppImage** von der
+[Release-Seite](https://github.com/Daniel-Steinberger/mediathek-capture/releases):
+herunterladen, ausführbar machen (`chmod +x`), starten. Alles Nötige
+(Python, Qt, libmpv, ffmpeg) ist enthalten; ohne Argumente öffnet sich die
+GUI, mit Argumenten verhält es sich wie das `mcap`-Kommando.
+
+Alternativ aus dem Quelltext:
+
 ```bash
 sudo apt install ffmpeg libmpv2 libxcb-cursor0   # Systemvoraussetzungen
 uv sync                                          # Python-Abhängigkeiten

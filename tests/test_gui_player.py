@@ -309,8 +309,27 @@ class TestModuleImportFallbacks:
 
     def test_preload_without_candidates(self, monkeypatch, tmp_path):
         monkeypatch.setattr(ctypes.util, 'find_library', lambda name: None)
+        monkeypatch.delenv('MEDIATHEK_CAPTURE_LIBMPV', raising=False)
         monkeypatch.setattr(mw, 'data_dir', lambda: tmp_path)
         mw._preload_local_libmpv()  # kein libmpv-Verzeichnis -> no-op
+
+    def test_preload_env_override(self, monkeypatch, tmp_path):
+        """MEDIATHEK_CAPTURE_LIBMPV (z.B. aus dem AppImage-AppRun) hat Vorrang."""
+        bundled = tmp_path / 'bundle'
+        bundled.mkdir()
+        (bundled / 'libmpv.so.2').write_bytes(b'x')
+        loaded: list[str] = []
+        monkeypatch.setattr(ctypes.util, 'find_library', lambda name: None)
+        monkeypatch.setattr(
+            ctypes,
+            'CDLL',
+            lambda path, mode=0: loaded.append(path),  # type: ignore[misc]
+        )
+        monkeypatch.setenv('MEDIATHEK_CAPTURE_LIBMPV', str(bundled))
+        monkeypatch.setattr(mw, 'data_dir', lambda: tmp_path / 'unbenutzt')
+        mw._preload_local_libmpv()
+        assert loaded == [str(bundled / 'libmpv.so.2')]
+        assert ctypes.util.find_library('mpv') == 'libmpv.so.2'
 
 
 class TestAppPreload:

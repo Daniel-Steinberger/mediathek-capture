@@ -254,3 +254,28 @@ Fehler und Lehren:
   Decode-Check fehlerfrei.
 - Suche „tagesschau": exakte Titel über alle Sender vor Fuzzy-Treffern;
   VOD-Suche lieferte direkte MP4-Links (Rockpalast/WDR).
+
+## AppImage-Packaging (2026-07-05)
+
+- **python-mpv findet gebündeltes libmpv nicht über LD_LIBRARY_PATH**:
+  `ctypes.util.find_library('mpv')` fragt den ldconfig-Cache des Systems ab
+  (die gcc/ld-Fallbacks fehlen auf Zielsystemen). Lösung: der bestehende
+  Preload-Mechanismus in `mpv_widget._preload_local_libmpv` (CDLL mit
+  RTLD_GLOBAL + find_library-Monkeypatch) wird per Umgebungsvariable
+  `MEDIATHEK_CAPTURE_LIBMPV` auf das Bundle-Verzeichnis gelenkt; das
+  AppRun-Skript setzt sie auf `usr/lib`.
+- **Bibliotheks-Closure statt Handauswahl**: libmpv zieht >200 Bibliotheken
+  nach sich; `ldd` liefert den kompletten aufgelösten Baum in einem Aufruf.
+  Gebündelt wird alles außer der offiziellen pkg2appimage-Excludelist
+  (glibc, GL-Stack, X11-Basis bleiben Sache des Zielsystems). libxcb-cursor
+  muss trotz `libxcb*`-Nähe mit hinein (fehlt auf vielen Systemen, Qt-xcb-
+  Plugin lädt es per dlopen, das respektiert LD_LIBRARY_PATH).
+- **PySide6-Essentials statt pyside6**: die GUI nutzt nur QtCore/QtGui/
+  QtWidgets; `uv export --frozen` liefert die gelockten Versionen, gefiltert
+  um `pyside6==`/`pyside6-addons==`, das spart mehrere hundert MB.
+  Installation in die kopierte uv-Standalone-CPython per
+  `uv pip install --python ... --break-system-packages --no-deps`.
+- **Statisches ffmpeg** (johnvansickle.com) statt System-ffmpeg plus
+  Closure: ein Binary ohne Abhängigkeiten, ffprobe liegt im selben Tarball.
+- Verifiziert: CLI (`--help`), GUI-Start mit frischem HOME auf DISPLAY=:0.0,
+  Livestream-Decode (H.264, 720p) über das gebündelte libmpv mit vo=null.

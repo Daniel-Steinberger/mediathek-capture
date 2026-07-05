@@ -7,6 +7,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [1.0.0] - 2026-07-05
 
 ### Added
+- AppImage-Build (`packaging/appimage/build.sh`): eigenständige Datei mit
+  gebündeltem Python, PySide6-Essentials, libmpv (samt ldd-Closure) und
+  statischem ffmpeg/ffprobe; ohne Argumente startet die GUI, mit Argumenten
+  verhält sie sich wie `mcap`. Die Umgebungsvariable
+  `MEDIATHEK_CAPTURE_LIBMPV` übersteuert das libmpv-Verzeichnis
 - GUI: Mediathek-Downloads (VOD) zeigen einen Fortschrittsbalken mit
   Prozentanzeige, sowohl in der Suche als auch gespiegelt in der
   Statusleiste; ohne bekannte Videodauer läuft ein unbestimmter Balken

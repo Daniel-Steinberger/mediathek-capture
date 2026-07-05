@@ -37,8 +37,17 @@ Playlist-Fenster hinaus zu laden.
 
 ## Installation
 
-Voraussetzungen: Linux, `ffmpeg`/`ffprobe`, [uv](https://docs.astral.sh/uv/),
-für die GUI außerdem libmpv und das Qt-xcb-Plugin:
+**AppImage** (empfohlen, keine Systemvoraussetzungen außer Linux x86_64):
+das `mediathek-capture-<version>-x86_64.AppImage` von der
+[Release-Seite](https://github.com/Daniel-Steinberger/mediathek-capture/releases)
+laden, ausführbar machen und starten. Python, Qt, libmpv und ffmpeg sind
+gebündelt; ohne Argumente startet die GUI, mit Argumenten verhält es sich
+wie `mcap` (z.B. `./mediathek-capture-*.AppImage channels`). Bauen:
+`packaging/appimage/build.sh` (Ergebnis in `dist/`).
+
+**Aus dem Quelltext**: Voraussetzungen sind Linux, `ffmpeg`/`ffprobe`,
+[uv](https://docs.astral.sh/uv/), für die GUI außerdem libmpv und das
+Qt-xcb-Plugin:
 
 ```bash
 sudo apt install ffmpeg libmpv2 libxcb-cursor0

@@ -10,6 +10,8 @@ import ctypes
 import ctypes.util
 import locale
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
@@ -27,12 +29,15 @@ def _preload_local_libmpv() -> None:
     Ist libmpv nicht systemweit installiert (sudo apt install libmpv2), aber
     unter ~/.local/share/mediathek-capture/libmpv/ abgelegt, wird es per
     RTLD_GLOBAL vorgeladen; der anschließende dlopen per SONAME in python-mpv
-    findet dann die bereits geladene Bibliothek.
+    findet dann die bereits geladene Bibliothek. MEDIATHEK_CAPTURE_LIBMPV
+    übersteuert das Verzeichnis (gesetzt vom AppImage-AppRun auf usr/lib).
     """
     if ctypes.util.find_library('mpv'):
         return  # systemweit vorhanden
 
-    candidates = sorted((data_dir() / 'libmpv').glob('libmpv.so.*'))
+    override = os.environ.get('MEDIATHEK_CAPTURE_LIBMPV')
+    libdir = Path(override) if override else data_dir() / 'libmpv'
+    candidates = sorted(libdir.glob('libmpv.so.*'))
     if not candidates:
         return
     ctypes.CDLL(str(candidates[-1]), mode=ctypes.RTLD_GLOBAL)
