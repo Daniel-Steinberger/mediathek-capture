@@ -307,7 +307,9 @@ class ZoomFunnelWidget(QWidget):
         self.start = 0.0
         self.end: float | None = None  # None = klebend an der Live-Kante
         self._drag: str | None = None
-        self._initialized = False  # Default-Ausschnitt wartet auf die erste echte Dauer
+        # solange der Nutzer nicht eingreift, folgt der Ausschnitt rollierend
+        # der "letzten Stunde" (klebendes Ende, mitwandernder Anfang)
+        self._user_adjusted = False
 
     def effective_end(self) -> float:
         return self.duration if self.end is None else self.end
@@ -324,10 +326,9 @@ class ZoomFunnelWidget(QWidget):
             return
         before = (self.start, self.effective_end())
         self.duration = d
-        if not self._initialized:
-            # erste echte Dauer (z.B. Checkbox war schon beim Start aktiv):
-            # Default-Ausschnitt jetzt anwenden
-            self._initialized = True
+        if not self._user_adjusted:
+            # Default-Ausschnitt (rollierend die letzte Stunde), bis der
+            # Nutzer die Grenzen selbst gezogen/ausgerichtet hat
             self.start = max(0.0, d - self.DEFAULT_SPAN_S)
         self.start = min(self.start, max(0.0, d - self._min_span()))
         # ein festes Ende darf HINTER der Dauer liegen (Zukunftsbereich,
@@ -337,8 +338,8 @@ class ZoomFunnelWidget(QWidget):
         self.update()
 
     def reset_default(self) -> None:
-        """Default-Ausschnitt: die letzte Stunde, Ende klebend."""
-        self._initialized = True
+        """Default-Ausschnitt: die letzte Stunde, Ende klebend, rollierend."""
+        self._user_adjusted = False
         self.start = max(0.0, self.duration - self.DEFAULT_SPAN_S)
         self.end = None
         self.range_changed.emit(self.start, self.end)
@@ -356,12 +357,14 @@ class ZoomFunnelWidget(QWidget):
 
     def align_start(self, t: float) -> None:
         """Zoom-Anfang exakt auf eine Sendungsgrenze legen."""
+        self._user_adjusted = True
         self.start = max(0.0, min(t, self.effective_end() - self._min_span()))
         self.range_changed.emit(self.start, self.end)
         self.update()
 
     def align_end(self, t: float) -> None:
         """Zoom-Ende exakt auf eine Sendungsgrenze legen (darf in der Zukunft liegen)."""
+        self._user_adjusted = True
         self.end = max(t, self.start + self._min_span())
         self.range_changed.emit(self.start, self.end)
         self.update()
@@ -423,6 +426,7 @@ class ZoomFunnelWidget(QWidget):
         self._drag = None
 
     def _apply_drag(self, x: int) -> None:
+        self._user_adjusted = True
         t = self._t_for(x)
         if self._drag == 'start':
             self.start = max(0.0, min(t, self.effective_end() - self._min_span()))

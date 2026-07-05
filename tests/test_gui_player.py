@@ -726,6 +726,7 @@ class TestZoomFunnel:
         f.resize(1001, f.FUNNEL_H)
         f.set_duration(duration)
         f.start = 0.0  # voller Bereich für deterministische Drag-Ziele
+        f._user_adjusted = True  # rollierender Default soll nicht dazwischenfunken
         changes = []
         f.range_changed.connect(lambda s, e: changes.append((s, e)))
         return f, changes
@@ -789,8 +790,9 @@ class TestZoomFunnel:
         assert f.start <= f.effective_end() - f._min_span()
         f.mouseReleaseEvent(funnel_move(1000))
 
-    def test_first_duration_applies_default_window(self, qtbot):
-        """Checkbox schon beim Start aktiv: Dauer kommt erst später an."""
+    def test_rolling_default_until_user_adjusts(self, qtbot):
+        """Ohne Nutzereingriff folgt der Ausschnitt rollierend der letzten Stunde,
+        auch wenn die Checkbox schon vor der ersten echten Dauer aktiv war."""
         from mediathek_capture.gui.player.controls import ZoomFunnelWidget
 
         f = ZoomFunnelWidget()
@@ -798,14 +800,17 @@ class TestZoomFunnel:
         f.resize(1001, f.FUNNEL_H)
         f.reset_default()  # ohne Dauer: Ausschnitt 0..0, klebend
         assert f.start == 0.0
-        f2 = ZoomFunnelWidget()
-        qtbot.addWidget(f2)
-        f2.resize(1001, f2.FUNNEL_H)
-        f2.set_duration(10000.0)  # erste echte Dauer -> letzte Stunde
-        assert f2.start == 10000.0 - 3600.0
-        assert f2.end is None
-        f2.set_duration(11000.0)  # weiteres Wachstum verschiebt den Start nicht
-        assert f2.start == 10000.0 - 3600.0
+        f.set_duration(30.0)  # früher mpv-Puffer, noch keine Timeshift-Dauer
+        assert f.start == 0.0
+        f.set_duration(10000.0)  # echte Dauer -> letzte Stunde
+        assert f.start == 10000.0 - 3600.0
+        assert f.end is None
+        f.set_duration(11000.0)  # rolliert weiter mit
+        assert f.start == 11000.0 - 3600.0
+
+        f.align_start(5000.0)  # Nutzereingriff fixiert den Ausschnitt
+        f.set_duration(12000.0)
+        assert f.start == 5000.0
 
     def test_ignores_without_duration_and_paints(self, qtbot):
         from mediathek_capture.gui.player.controls import ZoomFunnelWidget
