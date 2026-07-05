@@ -1,8 +1,10 @@
 [project]
 name = "mediathek-capture"
-version = "0.1.0"
+version = "1.0.0"
 description = "Aufzeichnen und Herunterladen aus den Mediatheken/Livestreams der öffentlich-rechtlichen Sender"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [
     { name = "Daniel Steinberger", email = "dst.imap@gmail.com" }
 ]

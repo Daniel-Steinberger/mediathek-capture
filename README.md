@@ -116,3 +116,7 @@ Architektur: Kernbibliothek (`hls/`, `probing/`, `recorder/`, `epg/`,
 basieren auf der monotonen HLS `MEDIA-SEQUENCE`; Dateinamen-Zähler, die
 umlaufen (SWR: alle 2000), und Blockordner werden als Funktionen davon
 erkannt (`probing/schema.py`).
+
+## Lizenz
+
+GPL-3.0-or-later, siehe [LICENSE](LICENSE).

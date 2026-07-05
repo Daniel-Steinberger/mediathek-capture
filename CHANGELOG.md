@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden hier dokumentiert.
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionierung nach [SemVer](https://semver.org/lang/de/).
 
-## [Unreleased]
+## [1.0.0] - 2026-07-05
 
 ### Added
 - GUI: Mediathek-Downloads (VOD) zeigen einen Fortschrittsbalken mit
