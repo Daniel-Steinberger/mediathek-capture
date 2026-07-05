@@ -69,6 +69,11 @@ class AppServices(QObject):
         self.cfg.timeshift_cache = enabled
         save_config(self.cfg)
 
+    def set_timeshift_zoom(self, enabled: bool) -> None:
+        """Zoom-Ausschnitt umschalten und in der Konfiguration persistieren."""
+        self.cfg.timeshift_zoom = enabled
+        save_config(self.cfg)
+
     def timeshift_dir(self, channel_id: str) -> Path:
         """Ablage der (winzigen) Timeshift-Playlists eines Senders."""
         return cache_dir() / 'timeshift' / channel_id

@@ -583,6 +583,173 @@ class TestTimeline:
         tl.mouseMoveEvent(hover)  # zeigt QToolTip (offscreen ohne Assertion)
 
 
+class TestTimelineView:
+    def test_view_mapping_and_click(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(101, 36)
+        tl.set_duration(1000.0)
+        tl.set_view(100.0, 200.0)
+        assert tl._t_for(50) == 150.0
+        assert tl._x_for(150.0) == 50
+        seeks = []
+        tl.seek_requested.connect(seeks.append)
+        tl.mousePressEvent(press_at(tl, 50))
+        assert seeks == [150.0]  # globale Sekunden im Ausschnitt
+
+    def test_view_end_none_follows_duration(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(101, 36)
+        tl.set_duration(1000.0)
+        tl.set_view(900.0, None)
+        assert tl._view_range() == (900.0, 1000.0)
+        tl.set_duration(1200.0)  # Dauer wächst -> Ende folgt
+        assert tl._view_range() == (900.0, 1200.0)
+
+    def test_view_clamping(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.resize(101, 36)
+        tl.set_duration(100.0)
+        tl.set_view(50.0, 500.0)  # Ende über der Dauer -> geklemmt
+        assert tl._view_range() == (50.0, 100.0)
+        tl.set_view(150.0, 120.0)  # Start hinter dem Ende -> geklemmt
+        v0, v1 = tl._view_range()
+        assert v0 == v1 == 100.0
+        assert tl._x_for(50.0) == 0  # degenerierter Bereich crasht nicht
+        assert tl._t_for(50) == 100.0
+
+    def test_paint_with_active_view(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.set_duration(1000.0)
+        tl.set_epg_blocks([(0.0, 500.0, 'Davor'), (500.0, 1000.0, 'Danach')])
+        tl.set_downloaded_ranges([(0.0, 50.0), (600.0, 700.0)])
+        tl.set_marks(10.0, 950.0)
+        tl.set_view(500.0, 800.0)
+        tl.resize(200, tl.minimumHeight())
+        assert not tl.grab().isNull()  # Elemente außerhalb zeichnen harmlos
+
+
+def funnel_press(x: float, y: float = 12):
+    return QMouseEvent(
+        QMouseEvent.Type.MouseButtonPress,
+        QPointF(x, y),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+
+def funnel_move(x: float, y: float = 12):
+    return QMouseEvent(
+        QMouseEvent.Type.MouseMove,
+        QPointF(x, y),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+
+class TestZoomFunnel:
+    def make(self, qtbot, duration=10000.0):
+        from mediathek_capture.gui.player.controls import ZoomFunnelWidget
+
+        f = ZoomFunnelWidget()
+        qtbot.addWidget(f)
+        f.resize(1001, f.FUNNEL_H)
+        f.set_duration(duration)
+        f.start = 0.0  # voller Bereich für deterministische Drag-Ziele
+        changes = []
+        f.range_changed.connect(lambda s, e: changes.append((s, e)))
+        return f, changes
+
+    def test_default_is_last_hour_sticky(self, qtbot):
+        f, changes = self.make(qtbot)
+        f.reset_default()
+        assert changes[-1] == (10000.0 - 3600.0, None)
+        assert f.effective_end() == 10000.0
+
+    def test_drag_left_handle(self, qtbot):
+        f, changes = self.make(qtbot)
+        f.mousePressEvent(funnel_press(0))  # linker Griff (bei 0)
+        f.mouseMoveEvent(funnel_move(200))  # auf 20 %
+        f.mouseReleaseEvent(funnel_move(200))
+        assert f._drag is None
+        assert abs(f.start - 2000.0) < 20
+        assert f.end is None  # rechts unangetastet, weiter klebend
+        assert changes
+
+    def test_drag_right_handle_fixes_and_sticks_again(self, qtbot):
+        f, _changes = self.make(qtbot)
+        f.mousePressEvent(funnel_press(1000))  # rechter Griff
+        f.mouseMoveEvent(funnel_move(500))  # in die Vergangenheit ziehen
+        assert f.end is not None and abs(f.end - 5000.0) < 20  # fester Zeitpunkt
+
+        f.set_duration(12000.0)  # Dauer wächst -> festes Ende bleibt stehen
+        assert f.end is not None and abs(f.end - 5000.0) < 20
+
+        f.mouseMoveEvent(funnel_move(1000))  # wieder ganz nach rechts
+        assert f.end is None  # klebt wieder an der Live-Kante
+        f.mouseReleaseEvent(funnel_move(1000))
+
+    def test_sticky_end_follows_duration(self, qtbot):
+        f, changes = self.make(qtbot)
+        assert f.effective_end() == 10000.0
+        f.set_duration(11000.0)
+        assert f.effective_end() == 11000.0
+        assert changes[-1] == (0.0, None)  # Wachstum wurde gemeldet
+
+    def test_min_span_clamps(self, qtbot):
+        f, _changes = self.make(qtbot)
+        f.mousePressEvent(funnel_press(1000))
+        f.mouseMoveEvent(funnel_move(0))  # rechten Griff ueber den linken ziehen
+        assert f.end is not None and f.end >= f.start + f._min_span()
+        f.mouseReleaseEvent(funnel_move(0))
+        f.mousePressEvent(funnel_press(0))
+        f.mouseMoveEvent(funnel_move(1000))  # linken Griff ueber den rechten
+        assert f.start <= f.effective_end() - f._min_span()
+        f.mouseReleaseEvent(funnel_move(1000))
+
+    def test_first_duration_applies_default_window(self, qtbot):
+        """Checkbox schon beim Start aktiv: Dauer kommt erst später an."""
+        from mediathek_capture.gui.player.controls import ZoomFunnelWidget
+
+        f = ZoomFunnelWidget()
+        qtbot.addWidget(f)
+        f.resize(1001, f.FUNNEL_H)
+        f.reset_default()  # ohne Dauer: Ausschnitt 0..0, klebend
+        assert f.start == 0.0
+        f2 = ZoomFunnelWidget()
+        qtbot.addWidget(f2)
+        f2.resize(1001, f2.FUNNEL_H)
+        f2.set_duration(10000.0)  # erste echte Dauer -> letzte Stunde
+        assert f2.start == 10000.0 - 3600.0
+        assert f2.end is None
+        f2.set_duration(11000.0)  # weiteres Wachstum verschiebt den Start nicht
+        assert f2.start == 10000.0 - 3600.0
+
+    def test_ignores_without_duration_and_paints(self, qtbot):
+        from mediathek_capture.gui.player.controls import ZoomFunnelWidget
+
+        f = ZoomFunnelWidget()
+        qtbot.addWidget(f)
+        f.resize(1001, f.FUNNEL_H)
+        f.mousePressEvent(funnel_press(500))  # keine Dauer -> no-op
+        assert f._drag is None
+        assert f._x_for(5.0) == 0  # ohne Dauer keine Abbildung
+        f.resize(1, f.FUNNEL_H)
+        assert f._t_for(0) == 0.0  # degenerierte Breite
+        f.resize(1001, f.FUNNEL_H)
+        assert not f.grab().isNull()  # leerer Paint-Pfad
+        f.set_duration(0.0)  # <= 0 wird ignoriert
+        f.set_duration(1000.0)
+        f.set_duration(1000.0)  # unveraendert -> no-op
+        f.mouseMoveEvent(funnel_move(500))  # Move ohne Drag -> no-op
+        assert not f.grab().isNull()
+
+
 class TestTransportBar:
     def test_wiring_and_time_label(self, qtbot, fake_mpv):
         player = mw.MpvWidget()
@@ -616,6 +783,23 @@ class TestTransportBar:
         bar.timeline.resize(120, 36)
         bar.timeline.mousePressEvent(press_at(bar.timeline, 60))
         assert any(ref == 'absolute' for _, ref in backend.seeks)
+
+    def test_extra_timeline_and_duration_signal(self, qtbot, fake_mpv):
+        player = mw.MpvWidget()
+        qtbot.addWidget(player)
+        bar = TransportBar(player)
+        qtbot.addWidget(bar)
+        extra = TimelineWidget()
+        qtbot.addWidget(extra)
+        bar.timelines.append(extra)
+        durations = []
+        bar.duration_updated.connect(durations.append)
+
+        player.duration_changed.emit(120.0)
+        player.position_changed.emit(60.0)
+        qtbot.waitUntil(lambda: extra.position == 60.0, timeout=1000)
+        assert extra.duration == 120.0
+        assert durations == [120.0]
 
     def test_mute_and_fullscreen_buttons(self, qtbot, fake_mpv):
         player = mw.MpvWidget()

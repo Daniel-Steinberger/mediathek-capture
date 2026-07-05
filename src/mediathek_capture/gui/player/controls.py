@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QRect, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtCore import QPoint, QRect, Qt, Signal
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QPolygon
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -51,6 +51,10 @@ class TimelineWidget(QWidget):
         self.downloaded_ranges: list[tuple[float, float]] = []
         self.epg_blocks: list[tuple[float, float, str]] = []
         self.mapper: TimeMapper = NoMapper()
+        # Sichtbereich (Zoom): None = volle Dauer; alle Daten bleiben in
+        # globalen Timeline-Sekunden, nur die Abbildung x <-> t skaliert
+        self.view_start = 0.0
+        self.view_end: float | None = None
 
     def set_duration(self, d: float) -> None:
         self.duration = max(0.0, d)
@@ -80,6 +84,17 @@ class TimelineWidget(QWidget):
     def set_mapper(self, mapper: TimeMapper) -> None:
         self.mapper = mapper
 
+    def set_view(self, start: float, end: float | None) -> None:
+        """Sichtbaren Ausschnitt setzen (globale Sekunden); None-Ende = Dauer."""
+        self.view_start = max(0.0, start)
+        self.view_end = end
+        self.update()
+
+    def _view_range(self) -> tuple[float, float]:
+        end = self.duration if self.view_end is None else min(self.view_end, self.duration)
+        start = min(self.view_start, end)
+        return start, end
+
     def _bar_height(self) -> int:
         return self.height() - (self.EPG_H if self.epg_blocks else 0)
 
@@ -102,14 +117,16 @@ class TimelineWidget(QWidget):
         return text
 
     def _x_for(self, t: float) -> int:
-        if self.duration <= 0:
+        v0, v1 = self._view_range()
+        if self.duration <= 0 or v1 <= v0:
             return 0
-        return int(t / self.duration * (self.width() - 1))
+        return int((t - v0) / (v1 - v0) * (self.width() - 1))
 
     def _t_for(self, x: int) -> float:
-        if self.width() <= 1:
-            return 0.0
-        return max(0.0, min(1.0, x / (self.width() - 1))) * self.duration
+        v0, v1 = self._view_range()
+        if self.width() <= 1 or v1 <= v0:
+            return v0
+        return v0 + max(0.0, min(1.0, x / (self.width() - 1))) * (v1 - v0)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if self.duration <= 0:
@@ -191,16 +208,139 @@ class TimelineWidget(QWidget):
         p.end()
 
 
+class ZoomFunnelWidget(QWidget):
+    """Trichter zwischen Zoom- und Hauptleiste: wählt den Zoom-Ausschnitt.
+
+    Die beiden unteren Handle-Punkte markieren Start/Ende auf der vollen
+    Zeitleiste und lassen sich per Drag verschieben; die Linien führen zu
+    den oberen Ecken (= Ränder der Zoom-Leiste). Ein Ende von ``None``
+    klebt an der Live-Kante und läuft mit der wachsenden Dauer mit.
+    """
+
+    range_changed = Signal(float, object)  # start, end (float | None = klebend)
+
+    FUNNEL_H = 16
+    DEFAULT_SPAN_S = 3600.0
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(self.FUNNEL_H)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.duration = 0.0
+        self.start = 0.0
+        self.end: float | None = None  # None = klebend an der Live-Kante
+        self._drag: str | None = None
+        self._initialized = False  # Default-Ausschnitt wartet auf die erste echte Dauer
+
+    def effective_end(self) -> float:
+        return self.duration if self.end is None else self.end
+
+    def _min_span(self) -> float:
+        return max(30.0, self.duration * 0.01)
+
+    def _snap_s(self) -> float:
+        return max(10.0, self.duration * 0.02)
+
+    def set_duration(self, d: float) -> None:
+        """Dauer nachziehen; klebendes Ende folgt, festes bleibt stehen."""
+        if d <= 0 or d == self.duration:
+            return
+        before = (self.start, self.effective_end())
+        self.duration = d
+        if not self._initialized:
+            # erste echte Dauer (z.B. Checkbox war schon beim Start aktiv):
+            # Default-Ausschnitt jetzt anwenden
+            self._initialized = True
+            self.start = max(0.0, d - self.DEFAULT_SPAN_S)
+        self.start = min(self.start, max(0.0, d - self._min_span()))
+        if self.end is not None:
+            self.end = min(self.end, d)
+        if (self.start, self.effective_end()) != before:
+            self.range_changed.emit(self.start, self.end)
+        self.update()
+
+    def reset_default(self) -> None:
+        """Default-Ausschnitt: die letzte Stunde, Ende klebend."""
+        self._initialized = True
+        self.start = max(0.0, self.duration - self.DEFAULT_SPAN_S)
+        self.end = None
+        self.range_changed.emit(self.start, self.end)
+        self.update()
+
+    def _x_for(self, t: float) -> int:
+        if self.duration <= 0:
+            return 0
+        return int(t / self.duration * (self.width() - 1))
+
+    def _t_for(self, x: int) -> float:
+        if self.width() <= 1:
+            return 0.0
+        return max(0.0, min(1.0, x / (self.width() - 1))) * self.duration
+
+    def paintEvent(self, _event: QPaintEvent) -> None:
+        p = QPainter(self)
+        w, h = self.width(), self.height()
+        if self.duration <= 0:
+            p.end()
+            return
+        x1 = self._x_for(self.start)
+        x2 = self._x_for(self.effective_end())
+        poly = QPolygon([QPoint(0, 0), QPoint(w - 1, 0), QPoint(x2, h - 1), QPoint(x1, h - 1)])
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(70, 130, 180, 60))
+        p.drawPolygon(poly)
+        p.setPen(QPen(QColor('#4682b4'), 2))
+        p.drawLine(x1, h - 1, 0, 0)
+        p.drawLine(x2, h - 1, w - 1, 0)
+        # Griff-Dreiecke an den unteren Handle-Punkten
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor('#87b7dd' if self.end is None else '#4682b4'))
+        for x in (x1, x2):
+            p.drawPolygon(QPolygon([QPoint(x - 5, h - 1), QPoint(x + 5, h - 1), QPoint(x, h - 9)]))
+        p.end()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if self.duration <= 0:
+            return
+        x = int(event.position().x())
+        d_start = abs(x - self._x_for(self.start))
+        d_end = abs(x - self._x_for(self.effective_end()))
+        self._drag = 'start' if d_start <= d_end else 'end'
+        self._apply_drag(x)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._drag is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self._apply_drag(int(event.position().x()))
+
+    def mouseReleaseEvent(self, _event: QMouseEvent) -> None:
+        self._drag = None
+
+    def _apply_drag(self, x: int) -> None:
+        t = self._t_for(x)
+        if self._drag == 'start':
+            self.start = max(0.0, min(t, self.effective_end() - self._min_span()))
+        else:
+            if t >= self.duration - self._snap_s():
+                self.end = None  # ganz rechts -> wieder klebend
+            else:
+                self.end = max(t, self.start + self._min_span())
+        self.range_changed.emit(self.start, self.end)
+        self.update()
+
+
 class TransportBar(QWidget):
     """Play/Pause, Frame-Steps, Mute, Maximieren/Vollbild, Zeitanzeige."""
 
     fullscreen_toggled = Signal()
     maximize_toggled = Signal()
+    duration_updated = Signal(float)  # nach min_duration-Klemmung
 
     def __init__(self, player: MpvWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.player = player
         self.timeline = TimelineWidget()
+        # weitere versorgte Zeitleisten (z.B. die Zoom-Leiste des Panels)
+        self.timelines: list[TimelineWidget] = [self.timeline]
         # Umleitbar: im Timeshift-Modus fängt das PlayerPanel Seeks ab
         # (Wechsel Live-URL <-> Timeshift-Playlist)
         self.seek_handler: Callable[[float], None] = self.player.seek
@@ -272,9 +412,12 @@ class TransportBar(QWidget):
 
     def _on_position(self, pos: float) -> None:
         shown = pos + self.position_offset
-        self.timeline.set_position(shown)
+        for timeline in self.timelines:
+            timeline.set_position(shown)
         self.time_label.setText(f'{fmt_time(shown)} / {fmt_time(self._duration)}')
 
     def _on_duration(self, dur: float) -> None:
         self._duration = max(dur, self.min_duration)
-        self.timeline.set_duration(self._duration)
+        for timeline in self.timelines:
+            timeline.set_duration(self._duration)
+        self.duration_updated.emit(self._duration)

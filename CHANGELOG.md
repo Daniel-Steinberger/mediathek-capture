@@ -7,6 +7,11 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Optionaler Zoom-Ausschnitt (Häkchen "Zoom", Option
+  `timeshift_zoom`): eine zweite, feiner skalierte Zeitleiste zeigt einen
+  wählbaren Ausschnitt der vollen Leiste (inkl. EPG, Färbung, Marken);
+  die Grenzen werden am Trichter zwischen den Leisten gezogen, die rechte
+  Grenze klebt auf Wunsch an der Live-Kante und wandert mit
 - GUI: Klick auf eine Sendung im EPG-Streifen der Timeline springt an den
   Sendungsanfang (der Tooltip weist darauf hin); Klicks auf die Leiste
   darüber seeken weiterhin zur Position

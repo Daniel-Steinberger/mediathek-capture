@@ -75,6 +75,16 @@ mpv spielt direkt vom CDN. Orientierung:
 - „⇥ Live" (oder ein Klick ans Ende der Zeitleiste) wechselt zurück zum
   echten Livestream.
 
+**Zoom-Ausschnitt** (Häkchen „Zoom" in der Player-Steuerung, persistent):
+Bei vielen Stunden Rückschau ist die volle Zeitleiste grob. Der Zoom
+blendet eine zweite, feiner skalierte Zeitleiste ein (mit EPG-Streifen,
+Färbung, Marken und Tooltip wie die Hauptleiste). Ein Trichter zwischen
+beiden Leisten zeigt, welchen Ausschnitt der vollen Leiste die Zoom-Leiste
+abbildet; seine Grenzen lassen sich per Drag&Drop verschieben. Steht die
+rechte Grenze ganz rechts, klebt sie an der Live-Kante und wandert mit;
+nach links gezogen wird sie ein fester Zeitpunkt (ganz nach rechts ziehen
+macht sie wieder dynamisch). Standard-Ausschnitt: die letzte Stunde.
+
 **Cache-Modus** (Häkchen „Cache" in der Player-Steuerung, persistent):
 Beim Schauen werden die gerade laufenden bzw. angesehenen Segmente lokal
 gespeichert (`~/.cache/mediathek-capture/timeshift-cache/`, ein Cache pro
@@ -305,6 +315,7 @@ Sessions per ID-Fragment (`Kurztest`).
 | `probe_window_k` | 3 | Lücken-Toleranzfenster (n±k) |
 | `timeshift_hold_back_segments` | 3 | Timeshift: Abstand zur Live-Kante (Segmente) |
 | `timeshift_cache` | false | Beim Schauen Segmente lokal cachen (siehe Cache-Modus) |
+| `timeshift_zoom` | false | Zoom-Ausschnitt (zweite Zeitleiste) im Player |
 | `epg_ttl_s` | 21600 | EPG-Cache-Gültigkeit (6 h) |
 | `ntp_server` / `ntp_warn_offset_s` | pool.ntp.org / 2.0 | NTP-Prüfung |
 | `power_mode` | `inhibit` | `inhibit` / `sleep_wake` / `off` (siehe [Energieverwaltung](#energieverwaltung)) |

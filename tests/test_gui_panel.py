@@ -368,6 +368,84 @@ class TestPlayerPanel:
         monkeypatch.setattr(gui_services.timeshift_cache, 'prefetch', boom)
         asyncio.run(panel._refresh_timeshift())  # Wiedergabe läuft weiter
 
+    def test_zoom_checkbox_toggles_and_persists(self, panel, gui_services, monkeypatch):
+        saved = []
+        monkeypatch.setattr(
+            'mediathek_capture.gui.services.save_config', lambda cfg: saved.append(cfg)
+        )
+        assert not panel.zoom_timeline.isVisibleTo(panel)
+        panel.cut_bar.zoom_check.setChecked(True)
+        assert gui_services.cfg.timeshift_zoom
+        assert saved
+        assert panel.zoom_timeline.isVisibleTo(panel)
+        assert panel.zoom_funnel.isVisibleTo(panel)
+        panel.cut_bar.zoom_check.setChecked(False)
+        assert not panel.zoom_timeline.isVisibleTo(panel)
+        assert not gui_services.cfg.timeshift_zoom
+
+    def test_zoom_timeline_mirrors_data_and_view(self, panel, gui_services, monkeypatch):
+        from datetime import datetime, timedelta
+
+        from mediathek_capture.models import EpgEntry
+
+        now = datetime.now().astimezone()
+
+        async def fake_get_day(client, monitor, channel, day, force=False):
+            return [
+                EpgEntry(
+                    provider='zdf',
+                    channel_id='zdf',
+                    start=now - timedelta(minutes=10),
+                    end=now + timedelta(minutes=20),
+                    title='Sendung',
+                )
+            ]
+
+        monkeypatch.setattr(gui_services.epg_cache, 'get_day', fake_get_day)
+        panel.play_live(zdf_channel())
+        panel.cut_bar.zoom_check.setChecked(True)
+
+        main_tl, zoom_tl = panel.transport.timeline, panel.zoom_timeline
+        assert zoom_tl.duration == main_tl.duration
+        assert zoom_tl.epg_blocks == main_tl.epg_blocks
+        assert zoom_tl.mapper is not None and type(zoom_tl.mapper) is type(main_tl.mapper)
+        # Default-Ausschnitt: letzte Stunde, Ende klebend an der Dauer
+        v0, v1 = zoom_tl._view_range()
+        assert v1 == main_tl.duration
+        assert abs((v1 - v0) - min(3600.0, main_tl.duration)) < 1.0
+        assert panel.zoom_funnel.end is None
+
+    def test_zoom_seek_routes_through_timeshift(self, panel, fake_mpv):
+        panel.play_live(zdf_channel())
+        panel.cut_bar.zoom_check.setChecked(True)
+        backend = fake_mpv.instances[0]
+        panel.zoom_timeline.seek_requested.emit(42.0)
+        assert panel._timeshift_playing
+        assert 'timeshift' in backend.played[-1]
+
+    def test_zoom_sticky_end_grows_with_refresh(self, panel, gui_services):
+        import asyncio
+
+        panel.play_live(zdf_channel())
+        panel.cut_bar.zoom_check.setChecked(True)
+        end_before = panel.zoom_funnel.effective_end()
+        gui_services.cdn.advance(5)
+        asyncio.run(panel._refresh_timeshift())
+        assert panel.zoom_funnel.effective_end() == end_before + 5 * 4
+        assert panel.zoom_timeline._view_range()[1] == panel.zoom_funnel.effective_end()
+
+    def test_video_only_hides_zoom_and_restores(self, panel):
+        panel.cut_bar.zoom_check.setChecked(True)
+        panel.set_video_only(True)
+        assert not panel.zoom_timeline.isVisibleTo(panel)
+        assert not panel.zoom_funnel.isVisibleTo(panel)
+        panel.set_video_only(False)
+        assert panel.zoom_timeline.isVisibleTo(panel)  # Checkbox ist noch an
+        panel.cut_bar.zoom_check.setChecked(False)
+        panel.set_video_only(True)
+        panel.set_video_only(False)
+        assert not panel.zoom_timeline.isVisibleTo(panel)  # Checkbox aus -> bleibt weg
+
     def test_refresh_without_source_is_noop(self, panel):
         import asyncio
 

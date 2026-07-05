@@ -29,6 +29,8 @@ class AppConfig(BaseModel):
     # Timeshift-Cache: beim Schauen Segmente lokal speichern (spätere
     # Aufnahmen über denselben Zeitraum laden sie nicht erneut)
     timeshift_cache: bool = False
+    # Zoom-Ausschnitt: zweite, feiner skalierte Zeitleiste im Player
+    timeshift_zoom: bool = False
     # EPG
     epg_ttl_s: int = 6 * 3600
     # NTP

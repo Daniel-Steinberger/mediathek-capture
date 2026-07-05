@@ -82,6 +82,11 @@ class CutBar(QWidget):
             'Beim Schauen die Segmente lokal speichern; eine spätere Aufnahme\n'
             'über denselben Zeitraum lädt sie nicht erneut herunter'
         )
+        self.zoom_check = QCheckBox('Zoom')
+        self.zoom_check.setToolTip(
+            'Zweite, feiner skalierte Zeitleiste für einen wählbaren Ausschnitt;\n'
+            'die Grenzen lassen sich am Trichter zwischen den Leisten ziehen'
+        )
         self.until_check = QCheckBox('Aufzeichnen bis')
         self.until_edit = QDateTimeEdit()
         self.until_edit.setCalendarPopup(True)
@@ -104,6 +109,7 @@ class CutBar(QWidget):
         live_lay.addWidget(self.quality_box)
         live_lay.addWidget(self.audio_box)
         live_lay.addWidget(self.cache_check)
+        live_lay.addWidget(self.zoom_check)
         live_lay.addWidget(self.until_check)
         live_lay.addWidget(self.until_edit)
         live_lay.addWidget(self.plus30_btn)

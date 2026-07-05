@@ -30,7 +30,7 @@ from ...preview.timeshift import (
     write_timeshift_window,
 )
 from ..services import AppServices, run_bg
-from .controls import TransportBar, fmt_time
+from .controls import TimelineWidget, TransportBar, ZoomFunnelWidget, fmt_time
 from .cut_bar import CutBar
 from .marks import MarksController
 from .modes import PlayerMode
@@ -75,10 +75,19 @@ class PlayerPanel(QWidget):
         self._refresh_timer.setInterval(TIMESHIFT_REFRESH_MS)
         self._refresh_timer.timeout.connect(lambda: run_bg(self._refresh_timeshift(), self._status))
 
+        # Zoom-Ausschnitt: zweite Zeitleiste + Trichter zur Hauptleiste
+        self.zoom_timeline = TimelineWidget()
+        self.zoom_funnel = ZoomFunnelWidget()
+        self.zoom_timeline.hide()
+        self.zoom_funnel.hide()
+        self.transport.timelines.append(self.zoom_timeline)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         self._layout = layout
         layout.addWidget(self.player, 1)
+        layout.addWidget(self.zoom_timeline)
+        layout.addWidget(self.zoom_funnel)
         layout.addWidget(self.transport)
         layout.addWidget(self.cut_bar)
 
@@ -91,6 +100,11 @@ class PlayerPanel(QWidget):
         self.cut_bar.audio_box.currentIndexChanged.connect(self._on_audio_selected)
         self.cut_bar.cache_check.setChecked(services.cfg.timeshift_cache)
         self.cut_bar.cache_check.toggled.connect(services.set_timeshift_cache)
+        self.cut_bar.zoom_check.toggled.connect(self._set_zoom_enabled)
+        self.cut_bar.zoom_check.setChecked(services.cfg.timeshift_zoom)
+        self.zoom_timeline.seek_requested.connect(lambda t: self.transport.seek_handler(t))
+        self.zoom_funnel.range_changed.connect(self.zoom_timeline.set_view)
+        self.transport.duration_updated.connect(self.zoom_funnel.set_duration)
         self.cut_bar.programme_end_btn.clicked.connect(self._until_programme_end)
         self.cut_bar.live_edge_btn.clicked.connect(self._goto_live_edge)
         self.transport.relative_seek_handler = self._seek_relative
@@ -137,8 +151,22 @@ class PlayerPanel(QWidget):
         """
         for w in (self.transport, self.cut_bar):
             w.setVisible(not on)
+        zoom_on = not on and self.cut_bar.zoom_check.isChecked()
+        self.zoom_timeline.setVisible(zoom_on)
+        self.zoom_funnel.setVisible(zoom_on)
         margin = 0 if on else 4
         self._layout.setContentsMargins(margin, margin, margin, margin)
+
+    def _all_timelines(self) -> list[TimelineWidget]:
+        return [self.transport.timeline, self.zoom_timeline]
+
+    def _set_zoom_enabled(self, on: bool) -> None:
+        self.zoom_timeline.setVisible(on)
+        self.zoom_funnel.setVisible(on)
+        self.services.set_timeshift_zoom(on)
+        if on:
+            self.zoom_funnel.set_duration(self.transport.timeline.duration)
+            self.zoom_funnel.reset_default()
 
     def _guarded(self, fn: Callable[[], None]) -> Callable[[], None]:
         """Shortcut-Wrapper: nicht feuern, wenn ein Textfeld im Panel tippt."""
@@ -229,10 +257,11 @@ class PlayerPanel(QWidget):
         self.transport.min_duration = 0.0
         self.transport.position_offset = 0.0
         self.transport.seek_handler = self.player.seek
-        self.transport.timeline.set_keyframes([])
-        self.transport.timeline.set_mapper(NoMapper())
-        self.transport.timeline.set_downloaded_ranges([])
-        self.transport.timeline.set_epg_blocks([])
+        for timeline in self._all_timelines():
+            timeline.set_keyframes([])
+            timeline.set_mapper(NoMapper())
+            timeline.set_downloaded_ranges([])
+            timeline.set_epg_blocks([])
         self._update_labels()
 
     # --- Wiedergabe ---
@@ -362,15 +391,16 @@ class PlayerPanel(QWidget):
     def _apply_timeshift_timeline(self) -> None:
         source = self._timeshift
         assert source is not None
-        timeline = self.transport.timeline
-        timeline.set_mapper(TimeshiftMapper(source))
         self.transport.min_duration = source.duration_s
-        timeline.set_duration(max(timeline.duration, source.duration_s))
         coverage = session_coverage(self.services.store, source.channel.id)
         coverage += self.services.timeshift_cache.coverage(source.channel.id)
         ranges = [(source.pos_for(r.start), source.pos_for(r.end)) for r in coverage]
-        timeline.set_downloaded_ranges([r for r in ranges if r[1] > r[0]])
-        timeline.set_epg_blocks(epg_blocks(self._epg_entries, source))
+        for timeline in self._all_timelines():
+            timeline.set_mapper(TimeshiftMapper(source))
+            timeline.set_duration(max(timeline.duration, source.duration_s))
+            timeline.set_downloaded_ranges([r for r in ranges if r[1] > r[0]])
+            timeline.set_epg_blocks(epg_blocks(self._epg_entries, source))
+        self.zoom_funnel.set_duration(self.transport.timeline.duration)
 
     async def _load_epg(self, source: TimeshiftSource) -> None:
         """EPG-Einträge für das Timeshift-Fenster laden (Fehler tolerieren)."""
@@ -443,7 +473,8 @@ class PlayerPanel(QWidget):
         session = self.services.store.load(session_id)
         self.preview_path = await build_preview(session, self.services.store)
         self.keyframes = await keyframe_times(str(self.preview_path))
-        self.transport.timeline.set_keyframes(self.keyframes)
+        for timeline in self._all_timelines():
+            timeline.set_keyframes(self.keyframes)
         self._install_session_mapper(session_id)
         self.cut_bar.info.setText(
             f'<b>{session.title}</b>, {self.preview_path.name}, '
@@ -460,9 +491,11 @@ class PlayerPanel(QWidget):
             segs = self.services.store.load_segments(session_id, kind)
             done = [segs[n] for n in sorted(segs) if segs[n].state == 'done']
             if done and done[0].wall_time is not None:
-                self.transport.timeline.set_mapper(FixedStartMapper(done[0].wall_time))
+                for timeline in self._all_timelines():
+                    timeline.set_mapper(FixedStartMapper(done[0].wall_time))
                 return
-        self.transport.timeline.set_mapper(NoMapper())
+        for timeline in self._all_timelines():
+            timeline.set_mapper(NoMapper())
 
     # --- Marker ---
 
@@ -489,7 +522,8 @@ class PlayerPanel(QWidget):
         self.cut_bar.out_label.setText(
             f'Out: {fmt_time(self.mark_out)}' if self.mark_out is not None else 'Out: -'
         )
-        self.transport.timeline.set_marks(self.mark_in, self.mark_out)
+        for timeline in self._all_timelines():
+            timeline.set_marks(self.mark_in, self.mark_out)
         self.cut_bar.snap_label.setText(self.marks.snap_text())
 
     # --- Aufnahme aus dem Player (Livestream) ---
