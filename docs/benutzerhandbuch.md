@@ -69,7 +69,9 @@ mpv spielt direkt vom CDN. Orientierung:
   Ausstrahlungszeit (und die laufende Sendung) unter dem Mauszeiger.
 - Der **EPG-Streifen** unter der Leiste zeigt die Sendungen im Zeitraum;
   ein Klick auf eine Sendung springt an ihren Anfang (Klicks auf die
-  Leiste darüber seeken normal zur Position).
+  Leiste darüber seeken normal zur Position). Abgeschnittene Sendungen
+  tragen Pfeile (⇠/⇢); ein Klick auf den Pfeil richtet den Zoom exakt auf
+  die Sendungsgrenze aus (der Pfeil wird zu ⇤/⇥).
 - **Grün hinterlegte** Bereiche liegen bereits lokal vor: als Aufnahme
   oder (bei aktivem Cache-Modus) im Timeshift-Cache.
 - „⇥ Live" (oder ein Klick ans Ende der Zeitleiste) wechselt zurück zum
@@ -84,6 +86,10 @@ abbildet; seine Grenzen lassen sich per Drag&Drop verschieben. Steht die
 rechte Grenze ganz rechts, klebt sie an der Live-Kante und wandert mit;
 nach links gezogen wird sie ein fester Zeitpunkt (ganz nach rechts ziehen
 macht sie wieder dynamisch). Standard-Ausschnitt: die letzte Stunde.
+Richtet man das Ende auf eine noch laufende Sendung aus, reicht die
+Zoom-Leiste bis zu deren (zukünftigem) Ende; der noch nicht gesendete
+Teil ist farblich markiert und schrumpft, bis das Sendungsende erreicht
+ist.
 
 **Cache-Modus** (Häkchen „Cache" in der Player-Steuerung, persistent):
 Beim Schauen werden die gerade laufenden bzw. angesehenen Segmente lokal

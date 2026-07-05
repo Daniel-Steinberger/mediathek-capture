@@ -7,6 +7,16 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Alle Bedienelemente (Knöpfe, Checkboxen, Auswahl- und
+  Eingabefelder, Tabs) haben jetzt erklärende Tooltips; ein Test erzwingt
+  die Vollständigkeit
+- GUI: Abgeschnittene Sendungen im EPG-Streifen tragen Pfeile (⇠/⇢); ein
+  Klick auf den Pfeil richtet den Zoom exakt auf die Sendungsgrenze aus.
+  Beim Ausrichten auf das Ende einer laufenden Sendung reicht die
+  Zoom-Leiste in die Zukunft; der noch nicht verfügbare Teil ist farblich
+  markiert und schrumpft mit wachsender Verfügbarkeit
+- GUI: Der Zoom-Trichter zeichnet S-förmige Verbindungslinien statt
+  gerader Kanten
 - GUI: Optionaler Zoom-Ausschnitt (Häkchen "Zoom", Option
   `timeshift_zoom`): eine zweite, feiner skalierte Zeitleiste zeigt einen
   wählbaren Ausschnitt der vollen Leiste (inkl. EPG, Färbung, Marken);

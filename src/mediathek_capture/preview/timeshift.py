@@ -77,12 +77,20 @@ class TimeshiftSource:
 def epg_blocks(
     entries: Iterable[EpgEntry], source: TimeshiftSource
 ) -> list[tuple[float, float, str]]:
-    """EPG-Einträge als (start_s, end_s, Titel) in Playlist-Sekunden, geklemmt."""
+    """EPG-Einträge als (start_s, end_s, Titel) in Playlist-Sekunden.
+
+    Bewusst UNgeklemmt: Anfänge vor dem verfügbaren Bereich sind negativ,
+    Enden hinter der Live-Kante liegen jenseits der Dauer. Die Timeline
+    zeichnet abgeschnittene Blöcke mit Pfeilen und kann so auf echte
+    Sendungsgrenzen ausrichten (Zukunftsbereich).
+    """
     blocks: list[tuple[float, float, str]] = []
     for e in sorted(entries, key=lambda e: e.start):
         if e.end <= source.start_time or e.start >= source.end_time:
             continue
-        blocks.append((source.pos_for(e.start), source.pos_for(e.end), e.title))
+        start_s = (e.start - source.start_time).total_seconds()
+        end_s = (e.end - source.start_time).total_seconds()
+        blocks.append((start_s, end_s, e.title))
     return blocks
 
 

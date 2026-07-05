@@ -77,6 +77,43 @@ class TestMainWindow:
         # Esc im Suchfeld gibt den Fokus an den Player zurück (Signal verdrahtet)
         window.channels_view.filter_edit.escape_pressed.emit()
 
+    def _missing_tooltips(self, root):
+        from PySide6.QtWidgets import (
+            QCheckBox,
+            QComboBox,
+            QDateTimeEdit,
+            QLineEdit,
+            QPushButton,
+            QSpinBox,
+        )
+
+        missing = []
+        for cls in (QPushButton, QCheckBox, QComboBox, QLineEdit, QDateTimeEdit, QSpinBox):
+            for w in root.findChildren(cls):
+                if w.objectName().startswith('qt_'):
+                    continue  # Qt-interne Unterelemente (z.B. Spinbox-Editor)
+                if not w.toolTip():
+                    label = ''
+                    for attr in ('text', 'placeholderText', 'currentText'):
+                        label = label or str(getattr(w, attr, lambda: '')() or '')
+                    missing.append(f'{cls.__name__}({label!r})')
+        return missing
+
+    def test_all_controls_have_tooltips(self, window):
+        missing = self._missing_tooltips(window)
+        for i in range(window.tabs.count()):
+            if not window.tabs.tabToolTip(i):
+                missing.append(f'Tab({window.tabs.tabText(i)!r})')
+        assert missing == [], f'Bedienelemente ohne Tooltip: {missing}'
+
+    def test_timer_dialog_controls_have_tooltips(self, window, gui_services, qtbot):
+        from mediathek_capture.gui.views.timers_view import TimerDialog
+
+        dialog = TimerDialog(gui_services)
+        qtbot.addWidget(dialog)
+        missing = self._missing_tooltips(dialog)
+        assert missing == [], f'Timer-Dialog ohne Tooltip: {missing}'
+
     def test_power_label_shows_status(self, window):
         assert window.power_label.text() == 'Suspend erlaubt'
         window.services.power_status_changed.emit('⏻ wachgehalten (1 Grund)')

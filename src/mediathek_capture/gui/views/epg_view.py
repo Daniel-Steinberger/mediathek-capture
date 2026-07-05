@@ -32,12 +32,14 @@ class EpgView(QWidget):
 
         self.title_label = QLabel('Kein Sender gewählt')
         self.day_box = QComboBox()
+        self.day_box.setToolTip('Programmtag wählen (bis 7 Tage voraus)')
         for i in range(8):
             d = datetime.now().astimezone().date() + timedelta(days=i)
             label = {0: 'Heute', 1: 'Morgen'}.get(i, f'{d:%a %d.%m.}')
             self.day_box.addItem(label, d)
         self.day_box.currentIndexChanged.connect(lambda _: self.reload())
         refresh_btn = QPushButton('Aktualisieren')
+        refresh_btn.setToolTip('EPG-Daten neu vom Sender laden (Cache umgehen)')
         refresh_btn.clicked.connect(lambda: self.reload(force=True))
 
         top = QHBoxLayout()

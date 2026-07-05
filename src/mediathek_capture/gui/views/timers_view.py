@@ -41,27 +41,34 @@ class TimerDialog(QDialog):
         self.services = services
 
         self.channel_box = QComboBox()
+        self.channel_box.setToolTip('Sender für die geplante Aufnahme')
         for ch in all_channels():
             if ch.master_url:
                 self.channel_box.addItem(ch.name, ch.id)
         self.title_edit = QLineEdit()
+        self.title_edit.setToolTip('Titel der Aufnahme (leer: Sender + Startzeit)')
         now = datetime.now().astimezone()
         start_default = (now + timedelta(minutes=5)).replace(second=0, microsecond=0)
         self.start_edit = QDateTimeEdit(_to_qdatetime(start_default))
+        self.start_edit.setToolTip('Sendungsbeginn (der Vorlauf startet die Aufnahme früher)')
         self.start_edit.setCalendarPopup(True)
         self.start_edit.setDisplayFormat('dd.MM.yyyy HH:mm')
         self.end_edit = QDateTimeEdit(_to_qdatetime(start_default + timedelta(minutes=45)))
+        self.end_edit.setToolTip('Sendungsende (der Nachlauf lässt die Aufnahme länger laufen)')
         self.end_edit.setCalendarPopup(True)
         self.end_edit.setDisplayFormat('dd.MM.yyyy HH:mm')
         self.pre_spin = QSpinBox()
+        self.pre_spin.setToolTip('Sicherheitspuffer: so viele Minuten vor dem Beginn starten')
         self.pre_spin.setRange(0, 120)
         self.pre_spin.setValue(services.cfg.pre_pad_s // 60)
         self.pre_spin.setSuffix(' min früher')
         self.post_spin = QSpinBox()
+        self.post_spin.setToolTip('Sicherheitspuffer: so viele Minuten nach dem Ende stoppen')
         self.post_spin.setRange(0, 180)
         self.post_spin.setValue(services.cfg.post_pad_s // 60)
         self.post_spin.setSuffix(' min länger')
         self.quality_box = QComboBox()
+        self.quality_box.setToolTip('Videoqualität der Aufnahme (best = höchste Bandbreite)')
         self.quality_box.addItems(['best', '1080p', '720p', '540p', '360p'])
 
         form = QFormLayout(self)
@@ -75,6 +82,13 @@ class TimerDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        for standard, tip in (
+            (QDialogButtonBox.StandardButton.Ok, 'Timer anlegen'),
+            (QDialogButtonBox.StandardButton.Cancel, 'Abbrechen, keinen Timer anlegen'),
+        ):
+            btn = buttons.button(standard)
+            assert btn is not None  # Standard-Buttons existieren immer
+            btn.setToolTip(tip)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
@@ -113,8 +127,10 @@ class TimersView(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         add_btn = QPushButton('+ Timer anlegen')
+        add_btn.setToolTip('Neue geplante Aufnahme anlegen')
         add_btn.clicked.connect(self._add)
         del_btn = QPushButton('🗑 Löschen')
+        del_btn.setToolTip('Ausgewählten Timer entfernen (laufende Aufnahme wird abgebrochen)')
         del_btn.clicked.connect(self._delete)
         self.status = QLabel('')
         buttons = QHBoxLayout()

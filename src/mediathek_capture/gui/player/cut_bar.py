@@ -39,11 +39,15 @@ class CutBar(QWidget):
         self.info.setWordWrap(True)
 
         self.in_btn = QPushButton('⟦ In setzen (I)')
+        self.in_btn.setToolTip('In-Punkt an der aktuellen Position setzen (Taste I)')
         self.out_btn = QPushButton('Out setzen (O) ⟧')
+        self.out_btn.setToolTip('Out-Punkt an der aktuellen Position setzen (Taste O)')
         self.in_label = QLabel('In: -')
         self.out_label = QLabel('Out: -')
         self.goto_in_btn = QPushButton('→ In')
+        self.goto_in_btn.setToolTip('Zum In-Punkt springen')
         self.goto_out_btn = QPushButton('→ Out')
+        self.goto_out_btn.setToolTip('Zum Out-Punkt springen')
         self.snap_label = QLabel('')
         self.snap_label.setWordWrap(True)
 
@@ -61,9 +65,15 @@ class CutBar(QWidget):
 
         # Export-Zeile (Modus SESSION)
         self.smart_check = QCheckBox('Framegenau (Smart-Cut: Ränder re-encodieren)')
+        self.smart_check.setToolTip(
+            'Framegenauer Schnitt: nur die Randstücke werden re-encodiert;\n'
+            'ohne Häkchen verlustfreier Keyframe-Cut (Anfang snappt auf den Keyframe davor)'
+        )
         self.name_edit = QLineEdit()
         self.name_edit.setPlaceholderText('Dateiname des Schnitts (ohne Endung)')
+        self.name_edit.setToolTip('Dateiname für den Export (leer: Titel der Aufnahme)')
         self.export_btn = QPushButton('✂ Schneiden && Exportieren')
+        self.export_btn.setToolTip('Bereich zwischen In und Out schneiden und als MKV exportieren')
 
         self.export_row = QWidget()
         export_lay = QHBoxLayout(self.export_row)
@@ -74,8 +84,10 @@ class CutBar(QWidget):
 
         # Livestream-Zeile (Modus LIVE/TIMESHIFT)
         self.quality_box = QComboBox()
+        self.quality_box.setToolTip('Videoqualität für die Aufnahme (best = höchste Bandbreite)')
         self.quality_box.addItems(list(QUALITIES))
         self.audio_box = QComboBox()
+        self.audio_box.setToolTip('Tonspur für Wiedergabe und Aufnahme')
         self.audio_box.addItem('Ton: Standard', None)
         self.cache_check = QCheckBox('Cache')
         self.cache_check.setToolTip(
@@ -88,7 +100,9 @@ class CutBar(QWidget):
             'die Grenzen lassen sich am Trichter zwischen den Leisten ziehen'
         )
         self.until_check = QCheckBox('Aufzeichnen bis')
+        self.until_check.setToolTip('Aufnahme automatisch zum gewählten Zeitpunkt beenden')
         self.until_edit = QDateTimeEdit()
+        self.until_edit.setToolTip('Endzeitpunkt der Aufnahme')
         self.until_edit.setCalendarPopup(True)
         self.until_edit.setDisplayFormat('dd.MM.yyyy HH:mm')
         self.until_edit.setEnabled(False)
@@ -101,6 +115,10 @@ class CutBar(QWidget):
         self.live_edge_btn = QPushButton('⇥ Live')
         self.live_edge_btn.setToolTip('Zum Live-Ende springen')
         self.record_btn = QPushButton('⏺ Aufnehmen')
+        self.record_btn.setToolTip(
+            'Aufnahme starten; eine In-Marke in der Vergangenheit wird\n'
+            'als Startzeitpunkt verwendet (rückwirkender Download)'
+        )
 
         self.live_row = QWidget()
         live_lay = QHBoxLayout(self.live_row)

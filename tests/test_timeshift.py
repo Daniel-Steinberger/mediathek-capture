@@ -308,7 +308,8 @@ class TestTimeMapping:
             entry(source.duration_s + 10, source.duration_s + 20, 'komplett danach'),
         ]
         blocks = epg_blocks(entries, source)
+        # ungeklemmt: der hereinragende Block behält seinen echten Anfang
         assert blocks == [
-            (0.0, 5.0, 'ragt vorne rein'),
+            (-30.0, 5.0, 'ragt vorne rein'),
             (10.0, 20.0, 'mittendrin'),
         ]

@@ -105,6 +105,9 @@ class PlayerPanel(QWidget):
         self.zoom_timeline.seek_requested.connect(lambda t: self.transport.seek_handler(t))
         self.zoom_funnel.range_changed.connect(self.zoom_timeline.set_view)
         self.transport.duration_updated.connect(self.zoom_funnel.set_duration)
+        for timeline in (self.transport.timeline, self.zoom_timeline):
+            timeline.zoom_align_start.connect(self._zoom_align_start)
+            timeline.zoom_align_end.connect(self._zoom_align_end)
         self.cut_bar.programme_end_btn.clicked.connect(self._until_programme_end)
         self.cut_bar.live_edge_btn.clicked.connect(self._goto_live_edge)
         self.transport.relative_seek_handler = self._seek_relative
@@ -159,6 +162,16 @@ class PlayerPanel(QWidget):
 
     def _all_timelines(self) -> list[TimelineWidget]:
         return [self.transport.timeline, self.zoom_timeline]
+
+    def _zoom_align_start(self, t: float) -> None:
+        """Pfeil-Klick im EPG-Streifen: Zoom-Anfang auf den Sendungsanfang."""
+        if self.cut_bar.zoom_check.isChecked():
+            self.zoom_funnel.align_start(t)
+
+    def _zoom_align_end(self, t: float) -> None:
+        """Pfeil-Klick: Zoom-Ende auf das Sendungsende (ggf. Zukunftsbereich)."""
+        if self.cut_bar.zoom_check.isChecked():
+            self.zoom_funnel.align_end(t)
 
     def _set_zoom_enabled(self, on: bool) -> None:
         self.zoom_timeline.setVisible(on)

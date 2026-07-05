@@ -34,6 +34,9 @@ class FilterLineEdit(QLineEdit):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setToolTip(
+            'Senderliste filtern; Strg+F fokussiert, Esc gibt die Tastatur an den Player'
+        )
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
@@ -58,6 +61,10 @@ class ChannelsView(QWidget):
         self.list.currentItemChanged.connect(self._on_selection)
 
         self.live_btn = QPushButton('▶ Livestream')
+        self.live_btn.setToolTip(
+            'Livestream des gewählten Senders im Player starten/stoppen\n'
+            '(auch per Doppelklick auf den Sender)'
+        )
         self.live_btn.clicked.connect(self._emit_preview)
 
         actions = QHBoxLayout()

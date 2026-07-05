@@ -434,6 +434,38 @@ class TestPlayerPanel:
         assert panel.zoom_funnel.effective_end() == end_before + 5 * 4
         assert panel.zoom_timeline._view_range()[1] == panel.zoom_funnel.effective_end()
 
+    def test_epg_arrow_aligns_zoom_and_future_shrinks(self, panel, gui_services):
+        import asyncio
+
+        panel.play_live(zdf_channel())
+        panel.cut_bar.zoom_check.setChecked(True)
+        duration = panel.transport.timeline.duration
+
+        # Pfeil-Klick (Signal) richtet das Zoom-Ende auf ein Sendungsende in
+        # der Zukunft aus; der Sichtbereich reicht dann hinter die Live-Kante
+        panel.zoom_timeline.zoom_align_end.emit(duration + 40.0)
+        assert panel.zoom_funnel.end == duration + 40.0
+        assert panel.zoom_timeline._view_range()[1] == duration + 40.0
+
+        # mit wachsender Verfügbarkeit schrumpft der Zukunftsbereich
+        gui_services.cdn.advance(5)
+        asyncio.run(panel._refresh_timeshift())
+        assert panel.transport.timeline.duration == duration + 20.0
+        assert panel.zoom_funnel.end == duration + 40.0  # Ausrichtung bleibt
+
+        # Anfang ausrichten
+        panel.zoom_timeline.zoom_align_start.emit(42.0)
+        assert panel.zoom_funnel.start == 42.0
+
+    def test_epg_arrow_ignored_without_zoom(self, panel):
+        panel.play_live(zdf_channel())
+        start_before = panel.zoom_funnel.start
+        end_before = panel.zoom_funnel.end
+        panel.transport.timeline.zoom_align_start.emit(42.0)  # Zoom aus -> no-op
+        panel.transport.timeline.zoom_align_end.emit(84.0)
+        assert panel.zoom_funnel.start == start_before
+        assert panel.zoom_funnel.end == end_before
+
     def test_video_only_hides_zoom_and_restores(self, panel):
         panel.cut_bar.zoom_check.setChecked(True)
         panel.set_video_only(True)

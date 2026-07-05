@@ -607,18 +607,25 @@ class TestTimelineView:
         tl.set_duration(1200.0)  # Dauer wächst -> Ende folgt
         assert tl._view_range() == (900.0, 1200.0)
 
-    def test_view_clamping(self, qtbot):
+    def test_view_clamping_and_future(self, qtbot):
         tl = TimelineWidget()
         qtbot.addWidget(tl)
         tl.resize(101, 36)
         tl.set_duration(100.0)
-        tl.set_view(50.0, 500.0)  # Ende über der Dauer -> geklemmt
-        assert tl._view_range() == (50.0, 100.0)
+        # Ende über der Dauer bleibt stehen (Zukunftsbereich hinter der Live-Kante)
+        tl.set_view(50.0, 500.0)
+        assert tl._view_range() == (50.0, 500.0)
+        seeks = []
+        tl.seek_requested.connect(seeks.append)
+        tl.mousePressEvent(press_at(tl, 100))  # Klick in die Zukunft
+        assert seeks == [100.0]  # auf die Dauer (Live-Kante) geklemmt
+        assert not tl.grab().isNull()  # Zukunftshintergrund zeichnet
+
         tl.set_view(150.0, 120.0)  # Start hinter dem Ende -> geklemmt
         v0, v1 = tl._view_range()
-        assert v0 == v1 == 100.0
+        assert v0 == v1 == 120.0
         assert tl._x_for(50.0) == 0  # degenerierter Bereich crasht nicht
-        assert tl._t_for(50) == 100.0
+        assert tl._t_for(50) == 120.0
 
     def test_paint_with_active_view(self, qtbot):
         tl = TimelineWidget()
@@ -630,6 +637,64 @@ class TestTimelineView:
         tl.set_view(500.0, 800.0)
         tl.resize(200, tl.minimumHeight())
         assert not tl.grab().isNull()  # Elemente außerhalb zeichnen harmlos
+
+
+class TestEpgArrows:
+    def make(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.set_duration(1000.0)
+        # Block ragt links raus, einer passt, einer endet in der Zukunft
+        tl.set_epg_blocks(
+            [(-100.0, 300.0, 'Frueher'), (300.0, 700.0, 'Mitte'), (700.0, 1200.0, 'Laeuft noch')]
+        )
+        tl.set_view(100.0, 1000.0)
+        tl.resize(1001, tl.minimumHeight())
+        return tl
+
+    def test_labels_show_cut_and_aligned_arrows(self, qtbot):
+        tl = self.make(qtbot)
+        assert tl._epg_label((-100.0, 300.0, 'Frueher')) == '⇠ Frueher'
+        assert tl._epg_label((300.0, 700.0, 'Mitte')) == 'Mitte'
+        tl.set_view(100.0, 1200.0)  # Ende exakt am Sichtbereichs-Ende -> ausgerichtet
+        assert tl._epg_label((700.0, 1200.0, 'Laeuft noch')) == 'Laeuft noch ⇥'
+        tl.set_view(300.0, 1000.0)  # Anfang exakt am Sichtbereichs-Anfang
+        assert tl._epg_label((300.0, 700.0, 'Mitte')) == '⇤ Mitte'
+        assert tl._epg_label((700.0, 1200.0, 'Laeuft noch')) == 'Laeuft noch ⇢'
+
+    def test_arrow_click_emits_align_signals(self, qtbot):
+        tl = self.make(qtbot)
+        strip_y = tl._bar_height() + 5
+        starts, ends, seeks = [], [], []
+        tl.zoom_align_start.connect(starts.append)
+        tl.zoom_align_end.connect(ends.append)
+        tl.seek_requested.connect(seeks.append)
+
+        # linker Pfeil des links abgeschnittenen Blocks (Blockanfang < 0 -> geklemmt)
+        bx1, _ = tl._epg_block_rect_x((-100.0, 300.0, 'Frueher'))
+        tl.mousePressEvent(press_at(tl, bx1 + 5, strip_y))
+        assert starts == [0.0]
+        # rechter Pfeil des in die Zukunft laufenden Blocks
+        _, bx2 = tl._epg_block_rect_x((700.0, 1200.0, 'Laeuft noch'))
+        tl.mousePressEvent(press_at(tl, bx2 - 5, strip_y))
+        assert ends == [1200.0]
+        # Klick in der Blockmitte bleibt der Sendungsanfang-Seek
+        tl.mousePressEvent(press_at(tl, tl._x_for(500.0), strip_y))
+        assert seeks == [300.0]
+
+    def test_no_arrow_zone_when_block_too_narrow(self, qtbot):
+        tl = TimelineWidget()
+        qtbot.addWidget(tl)
+        tl.set_duration(1000.0)
+        tl.set_epg_blocks([(-100.0, 105.0, 'Schmal')])
+        tl.set_view(100.0, 1000.0)
+        tl.resize(1001, tl.minimumHeight())
+        assert tl._epg_arrow_hit(2, (-100.0, 105.0, 'Schmal')) is None
+
+    def test_paint_with_arrows_and_future(self, qtbot):
+        tl = self.make(qtbot)
+        tl.set_view(100.0, 1200.0)  # inkl. Zukunftsbereich
+        assert not tl.grab().isNull()
 
 
 def funnel_press(x: float, y: float = 12):
@@ -700,6 +765,18 @@ class TestZoomFunnel:
         f.set_duration(11000.0)
         assert f.effective_end() == 11000.0
         assert changes[-1] == (0.0, None)  # Wachstum wurde gemeldet
+
+    def test_align_methods_and_future_end(self, qtbot):
+        f, changes = self.make(qtbot)
+        f.align_start(2000.0)
+        assert f.start == 2000.0 and changes[-1] == (2000.0, None)
+        f.align_end(12000.0)  # Sendungsende hinter der Live-Kante (Zukunft)
+        assert f.end == 12000.0
+        assert f.effective_end() == 12000.0
+        f.set_duration(11000.0)  # Dauer wächst -> festes Zukunfts-Ende bleibt
+        assert f.end == 12000.0
+        f.align_start(11990.0)  # Start wird gegen das Ende geklemmt
+        assert f.start <= f.effective_end() - f._min_span()
 
     def test_min_span_clamps(self, qtbot):
         f, _changes = self.make(qtbot)

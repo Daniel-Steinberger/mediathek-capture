@@ -4,8 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QPolygon
+from PySide6.QtCore import QPoint, QPointF, QRect, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+    QPolygon,
+)
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -33,9 +41,12 @@ class TimelineWidget(QWidget):
     heruntergeladenen Bereichen und optionalem EPG-Streifen."""
 
     seek_requested = Signal(float)
+    zoom_align_start = Signal(float)  # Zoom-Anfang auf Sendungsanfang ausrichten
+    zoom_align_end = Signal(float)  # Zoom-Ende auf Sendungsende ausrichten (ggf. Zukunft)
 
     BAR_H = 36
     EPG_H = 18
+    ARROW_ZONE_PX = 18  # Klickzone der Ausricht-Pfeile am Blockrand
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -91,7 +102,9 @@ class TimelineWidget(QWidget):
         self.update()
 
     def _view_range(self) -> tuple[float, float]:
-        end = self.duration if self.view_end is None else min(self.view_end, self.duration)
+        # Das Ende darf HINTER der Dauer liegen (noch nicht gesendeter
+        # Zukunftsbereich, z.B. Ausrichtung auf ein Sendungsende)
+        end = self.duration if self.view_end is None else self.view_end
         start = min(self.view_start, end)
         return start, end
 
@@ -100,6 +113,44 @@ class TimelineWidget(QWidget):
 
     def _epg_block_at(self, t: float) -> tuple[float, float, str] | None:
         return next((b for b in self.epg_blocks if b[0] <= t < b[1]), None)
+
+    def _view_eps(self) -> float:
+        v0, v1 = self._view_range()
+        return max(0.5, (v1 - v0) * 0.002)
+
+    def _epg_label(self, block: tuple[float, float, str]) -> str:
+        """Blocktitel mit Pfeilen für abgeschnittene/ausgerichtete Ränder."""
+        v0, v1 = self._view_range()
+        eps = self._view_eps()
+        prefix = suffix = ''
+        if abs(block[0] - v0) <= eps:
+            prefix = '⇤ '
+        elif block[0] < v0:
+            prefix = '⇠ '
+        if abs(block[1] - v1) <= eps:
+            suffix = ' ⇥'
+        elif block[1] > v1:
+            suffix = ' ⇢'
+        return f'{prefix}{block[2]}{suffix}'
+
+    def _epg_block_rect_x(self, block: tuple[float, float, str]) -> tuple[int, int]:
+        """Sichtbare x-Grenzen eines EPG-Blocks (auf das Widget geklemmt)."""
+        x1 = max(self._x_for(block[0]), 0)
+        x2 = min(self._x_for(block[1]), self.width() - 1)
+        return x1, x2
+
+    def _epg_arrow_hit(self, x: int, block: tuple[float, float, str]) -> tuple[str, float] | None:
+        """Trifft der Klick die Pfeil-Klickzone eines abgeschnittenen Blocks?"""
+        v0, v1 = self._view_range()
+        eps = self._view_eps()
+        bx1, bx2 = self._epg_block_rect_x(block)
+        if bx2 - bx1 < 40:  # zu wenig Platz für Pfeile
+            return None
+        if block[0] < v0 - eps and x <= bx1 + self.ARROW_ZONE_PX:
+            return ('start', block[0])
+        if block[1] > v1 + eps and x >= bx2 - self.ARROW_ZONE_PX:
+            return ('end', block[1])
+        return None
 
     def tooltip_text_at(self, x: int, y: int = 0) -> str | None:
         """Tooltip-Text: Ausstrahlungszeit (falls zuordenbar), Position, Sendung."""
@@ -133,17 +184,28 @@ class TimelineWidget(QWidget):
             return
         x, y = int(event.position().x()), int(event.position().y())
         if self.epg_blocks and y >= self._bar_height():
-            # Klick auf den EPG-Streifen springt zum Sendungsanfang
             block = self._epg_block_at(self._t_for(x))
-            if block is not None:
-                self.seek_requested.emit(block[0])
+            if block is None:
+                return
+            hit = self._epg_arrow_hit(x, block)
+            if hit is not None:
+                # Pfeil-Klick: Zoom-Grenze auf die Sendungsgrenze ausrichten
+                kind, boundary = hit
+                if kind == 'start':
+                    self.zoom_align_start.emit(max(0.0, boundary))
+                else:
+                    self.zoom_align_end.emit(boundary)
+                return
+            # Klick auf den EPG-Streifen springt zum Sendungsanfang
+            self.seek_requested.emit(max(0.0, min(block[0], self.duration)))
             return
-        self.seek_requested.emit(self._t_for(x))
+        # der Zukunftsbereich (hinter der Live-Kante) ist nicht abspielbar
+        self.seek_requested.emit(min(self._t_for(x), self.duration))
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         in_bar = int(event.position().y()) < self._bar_height()
         if event.buttons() & Qt.MouseButton.LeftButton and self.duration > 0 and in_bar:
-            self.seek_requested.emit(self._t_for(int(event.position().x())))
+            self.seek_requested.emit(min(self._t_for(int(event.position().x())), self.duration))
         elif not event.buttons():
             text = self.tooltip_text_at(int(event.position().x()), int(event.position().y()))
             if text:
@@ -155,6 +217,13 @@ class TimelineWidget(QWidget):
         epg_h = self.EPG_H if self.epg_blocks else 0
         bar_h = h - epg_h
         p.fillRect(0, 0, w, bar_h, QColor('#202020'))
+
+        # Zukunftsbereich (hinter der Live-Kante, noch nicht verfügbar):
+        # schrumpft mit wachsender Dauer, bis er verschwindet
+        _v0, v1 = self._view_range()
+        if v1 > self.duration:
+            x_avail = max(0, self._x_for(self.duration))
+            p.fillRect(x_avail, 0, w - x_avail, bar_h, QColor('#33272e'))
 
         # bereits heruntergeladene Zeiträume (vorhandene Aufnahmen)
         for start, end in self.downloaded_ranges:
@@ -192,18 +261,22 @@ class TimelineWidget(QWidget):
         if epg_h:
             p.fillRect(0, bar_h, w, epg_h, QColor('#26303c'))
             fm = p.fontMetrics()
-            for i, (start, end, title) in enumerate(self.epg_blocks):
-                x1, x2 = self._x_for(start), self._x_for(end)
-                rect = QRect(min(x1, x2), bar_h, max(1, abs(x2 - x1)), epg_h)
+            for i, block in enumerate(self.epg_blocks):
+                bx1, bx2 = self._epg_block_rect_x(block)
+                if bx2 <= bx1:
+                    continue  # außerhalb des Sichtbereichs
+                rect = QRect(bx1, bar_h, max(1, bx2 - bx1), epg_h)
                 if i % 2 == 0:
                     p.fillRect(rect, QColor('#303a48'))
-                p.setPen(QPen(QColor('#151b22'), 1))
-                p.drawLine(rect.left(), bar_h, rect.left(), h)
+                if self._x_for(block[0]) >= 0:  # Trennlinie nur an echten Anfängen
+                    p.setPen(QPen(QColor('#151b22'), 1))
+                    p.drawLine(rect.left(), bar_h, rect.left(), h)
                 p.setPen(QPen(QColor('#c0c8d0'), 1))
+                label = self._epg_label(block) if rect.width() >= 40 else block[2]
                 p.drawText(
                     rect.adjusted(4, 0, -2, 0),
                     Qt.AlignmentFlag.AlignVCenter,
-                    fm.elidedText(title, Qt.TextElideMode.ElideRight, rect.width() - 6),
+                    fm.elidedText(label, Qt.TextElideMode.ElideRight, rect.width() - 6),
                 )
         p.end()
 
@@ -226,6 +299,10 @@ class ZoomFunnelWidget(QWidget):
         super().__init__(parent)
         self.setFixedHeight(self.FUNNEL_H)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setToolTip(
+            'Zoom-Ausschnitt: Grenzen mit der Maus ziehen.\n'
+            'Rechte Grenze ganz rechts = läuft mit der Live-Kante mit'
+        )
         self.duration = 0.0
         self.start = 0.0
         self.end: float | None = None  # None = klebend an der Live-Kante
@@ -253,8 +330,8 @@ class ZoomFunnelWidget(QWidget):
             self._initialized = True
             self.start = max(0.0, d - self.DEFAULT_SPAN_S)
         self.start = min(self.start, max(0.0, d - self._min_span()))
-        if self.end is not None:
-            self.end = min(self.end, d)
+        # ein festes Ende darf HINTER der Dauer liegen (Zukunftsbereich,
+        # z.B. Ausrichtung auf ein Sendungsende) und bleibt dann stehen
         if (self.start, self.effective_end()) != before:
             self.range_changed.emit(self.start, self.end)
         self.update()
@@ -277,6 +354,18 @@ class ZoomFunnelWidget(QWidget):
             return 0.0
         return max(0.0, min(1.0, x / (self.width() - 1))) * self.duration
 
+    def align_start(self, t: float) -> None:
+        """Zoom-Anfang exakt auf eine Sendungsgrenze legen."""
+        self.start = max(0.0, min(t, self.effective_end() - self._min_span()))
+        self.range_changed.emit(self.start, self.end)
+        self.update()
+
+    def align_end(self, t: float) -> None:
+        """Zoom-Ende exakt auf eine Sendungsgrenze legen (darf in der Zukunft liegen)."""
+        self.end = max(t, self.start + self._min_span())
+        self.range_changed.emit(self.start, self.end)
+        self.update()
+
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         w, h = self.width(), self.height()
@@ -284,14 +373,32 @@ class ZoomFunnelWidget(QWidget):
             p.end()
             return
         x1 = self._x_for(self.start)
-        x2 = self._x_for(self.effective_end())
-        poly = QPolygon([QPoint(0, 0), QPoint(w - 1, 0), QPoint(x2, h - 1), QPoint(x1, h - 1)])
+        x2 = min(self._x_for(self.effective_end()), w - 1)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        def s_curve(x_bottom: int, x_top: int) -> QPainterPath:
+            # kurzer senkrechter Anlauf, dann S-förmig zur oberen Ecke
+            lead = 3.0
+            mid = h / 2.0
+            path = QPainterPath(QPointF(x_bottom, h - 1))
+            path.lineTo(x_bottom, h - 1 - lead)
+            path.cubicTo(QPointF(x_bottom, mid), QPointF(x_top, mid), QPointF(x_top, lead))
+            path.lineTo(x_top, 0)
+            return path
+
+        left = s_curve(x1, 0)
+        fill = QPainterPath(left)
+        fill.lineTo(w - 1, 0)  # obere Kante
+        # rechte S-Kurve rückwärts (von oben nach unten)
+        fill.lineTo(w - 1, 3.0)
+        fill.cubicTo(QPointF(w - 1, h / 2.0), QPointF(x2, h / 2.0), QPointF(x2, h - 4.0))
+        fill.lineTo(x2, h - 1)
+        fill.closeSubpath()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(70, 130, 180, 60))
-        p.drawPolygon(poly)
-        p.setPen(QPen(QColor('#4682b4'), 2))
-        p.drawLine(x1, h - 1, 0, 0)
-        p.drawLine(x2, h - 1, w - 1, 0)
+        p.fillPath(fill, QColor(70, 130, 180, 60))
+        pen = QPen(QColor('#4682b4'), 2)
+        p.strokePath(left, pen)
+        p.strokePath(s_curve(x2, w - 1), pen)
         # Griff-Dreiecke an den unteren Handle-Punkten
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor('#87b7dd' if self.end is None else '#4682b4'))
@@ -304,7 +411,7 @@ class ZoomFunnelWidget(QWidget):
             return
         x = int(event.position().x())
         d_start = abs(x - self._x_for(self.start))
-        d_end = abs(x - self._x_for(self.effective_end()))
+        d_end = abs(x - min(self._x_for(self.effective_end()), self.width() - 1))
         self._drag = 'start' if d_start <= d_end else 'end'
         self._apply_drag(x)
 
@@ -352,6 +459,7 @@ class TransportBar(QWidget):
 
         self.play_btn = QPushButton('⏯')
         self.play_btn.setFixedWidth(40)
+        self.play_btn.setToolTip('Pause/Weiter (Leertaste)')
         self.play_btn.clicked.connect(self.player.toggle_pause)
         back_frame = QPushButton('◀|')
         back_frame.setToolTip('Ein Frame zurück (,)')
@@ -363,9 +471,11 @@ class TransportBar(QWidget):
         fwd_frame.clicked.connect(lambda: self.player.frame_step())
         back5 = QPushButton('-5s')
         back5.setFixedWidth(40)
+        back5.setToolTip('5 Sekunden zurück (Pfeil links)')
         back5.clicked.connect(lambda: self.relative_seek_handler(-5))
         fwd5 = QPushButton('+5s')
         fwd5.setFixedWidth(40)
+        fwd5.setToolTip('5 Sekunden vor (Pfeil rechts)')
         fwd5.clicked.connect(lambda: self.relative_seek_handler(5))
         self.mute_btn = QPushButton('🔇')
         self.mute_btn.setFixedWidth(36)

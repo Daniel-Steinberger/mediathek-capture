@@ -78,6 +78,15 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.search_view, 'Suche')
         self.tabs.addTab(self.recordings_view, 'Aufnahmen')
         self.tabs.addTab(self.timers_view, 'Timer')
+        for index, tip in enumerate(
+            (
+                'Tagesprogramm des gewählten Senders (aufnehmen/Timer anlegen)',
+                'Programm aller Sender und Mediatheken durchsuchen',
+                'Aufnahmen abspielen, erweitern, schneiden, exportieren, löschen',
+                'Geplante Aufnahmen verwalten',
+            )
+        ):
+            self.tabs.setTabToolTip(index, tip)
 
         splitter = QSplitter()
         splitter.addWidget(self.channels_view)

@@ -42,13 +42,34 @@ class RecordingsView(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         buttons = QHBoxLayout()
-        self._add_btn(buttons, '▶ Abspielen', self._play)
-        self._add_btn(buttons, '⏹ Stoppen', self._stop)
-        self._add_btn(buttons, '⏪ Vorne erweitern', self._extend_back)
-        self._add_btn(buttons, '⏩ Hinten erweitern', self._extend_forward)
-        self._add_btn(buttons, '✂ Schneiden', self._cut)
-        self._add_btn(buttons, '💾 Exportieren', self._export)
-        self._add_btn(buttons, '🗑 Löschen', self._delete)
+        self._add_btn(
+            buttons,
+            '▶ Abspielen',
+            self._play,
+            'Vorschau der Aufnahme bauen und im Player abspielen',
+        )
+        self._add_btn(buttons, '⏹ Stoppen', self._stop, 'Laufende Aufnahme sauber beenden')
+        self._add_btn(
+            buttons,
+            '⏪ Vorne erweitern',
+            self._extend_back,
+            'Verpassten Anfang nachladen (per CDN-Probing in die Vergangenheit)',
+        )
+        self._add_btn(
+            buttons,
+            '⏩ Hinten erweitern',
+            self._extend_forward,
+            'Bereits gesendetes Material hinten anhängen',
+        )
+        self._add_btn(
+            buttons, '✂ Schneiden', self._cut, 'Aufnahme zum Schneiden in den Player laden'
+        )
+        self._add_btn(
+            buttons, '💾 Exportieren', self._export, 'Aufnahme verlustfrei zu MKV zusammenbauen'
+        )
+        self._add_btn(
+            buttons, '🗑 Löschen', self._delete, 'Aufnahme samt Segment-Cache endgültig entfernen'
+        )
         buttons.addStretch(1)
 
         self.status = QLabel('')
@@ -66,8 +87,11 @@ class RecordingsView(QWidget):
         self._timer.start()
         self.refresh()
 
-    def _add_btn(self, layout: QHBoxLayout, text: str, slot: Callable[[], None]) -> None:
+    def _add_btn(
+        self, layout: QHBoxLayout, text: str, slot: Callable[[], None], tooltip: str
+    ) -> None:
         btn = QPushButton(text)
+        btn.setToolTip(tooltip)
         btn.clicked.connect(slot)
         layout.addWidget(btn)
 

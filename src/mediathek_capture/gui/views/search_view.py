@@ -41,6 +41,10 @@ class SearchView(QWidget):
 
         self.edit = QLineEdit()
         self.edit.setPlaceholderText('Sendung suchen (fuzzy, bester Treffer zuerst) ...')
+        self.edit.setToolTip(
+            'Freitextsuche über das Programm aller Sender und die Mediatheken\n'
+            '(ab 2 Zeichen, sucht automatisch)'
+        )
         self.epg_radio = QRadioButton('Programm (EPG)')
         self.epg_radio.setChecked(True)
         self.vod_radio = QRadioButton('Mediatheken (VOD)')
@@ -60,6 +64,10 @@ class SearchView(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         self.action_btn = QPushButton('Timer anlegen')
+        self.action_btn.setToolTip(
+            'EPG-Treffer: Timer mit Sendung/Sender/Zeiten anlegen;\n'
+            'Mediatheken-Treffer: Video herunterladen'
+        )
         self.action_btn.clicked.connect(self._do_action)
         self.status = QLabel('')
         bottom = QHBoxLayout()
