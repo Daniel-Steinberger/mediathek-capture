@@ -172,7 +172,8 @@ Tab *Suche*, Freitext eingeben (ab 2 Zeichen, sucht automatisch):
   Sender und Zeiten direkt.
 - **Mediatheken (VOD)**: durchsucht über MediathekViewWeb die Mediatheken
   aller ÖR-Sender. „Herunterladen" speichert das Video (Standard:
-  `~/Videos/mediathek-capture/downloads/`).
+  `~/Videos/mediathek-capture/downloads/`); der Fortschritt erscheint als
+  Balken neben dem Knopf und in der Statusleiste.
 
 Sport- und Musiksendungen fehlen oft nachträglich in den Mediatheken -
 dafür gibt es die Live-Aufnahme mit Rückwärts-Probing.

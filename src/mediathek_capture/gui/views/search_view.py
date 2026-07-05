@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QProgressBar,
     QPushButton,
     QRadioButton,
     QTableWidget,
@@ -33,6 +34,13 @@ DEBOUNCE_MS = 400
 
 class SearchView(QWidget):
     timer_created = Signal()
+    # Download-Fortschritt für die Statusleiste: 0..100 = Prozent,
+    # BUSY (-2) = Dauer unbekannt (Laufbalken), DONE (-1) = ausblenden
+    download_progress = Signal(int)
+    activity = Signal(str)  # Meldung für die Statusleiste
+
+    PROGRESS_DONE = -1
+    PROGRESS_BUSY = -2
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -69,9 +77,15 @@ class SearchView(QWidget):
             'Mediatheken-Treffer: Video herunterladen'
         )
         self.action_btn.clicked.connect(self._do_action)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setFixedWidth(220)
+        self.progress.setToolTip('Fortschritt des Mediathek-Downloads')
+        self.progress.hide()
         self.status = QLabel('')
         bottom = QHBoxLayout()
         bottom.addWidget(self.action_btn)
+        bottom.addWidget(self.progress)
         bottom.addWidget(self.status, 1)
 
         layout = QVBoxLayout(self)
@@ -180,12 +194,40 @@ class SearchView(QWidget):
         if not target:
             return
         Path(target).parent.mkdir(parents=True, exist_ok=True)
-        self.status.setText(f'Lade {result.title} ...')
-        run_bg(self._run_download(url, target), self.status.setText)
+        duration_s = float(result.duration_s or 0)
+        if duration_s > 0:
+            self.progress.setRange(0, 100)
+            self.progress.setValue(0)
+            self.download_progress.emit(0)
+        else:
+            # Dauer unbekannt: unbestimmter Laufbalken
+            self.progress.setRange(0, 0)
+            self.download_progress.emit(self.PROGRESS_BUSY)
+        self.progress.show()
+        self._download_status(f'Lade {result.title} ...')
+        run_bg(self._run_download(url, target, result.title, duration_s), self._download_failed)
 
-    async def _run_download(self, url: str, target: str) -> None:
+    def _download_status(self, text: str) -> None:
+        self.status.setText(text)
+        self.activity.emit(text)
+
+    def _download_failed(self, msg: str) -> None:
+        self.progress.hide()
+        self.download_progress.emit(self.PROGRESS_DONE)
+        self._download_status(f'Download fehlgeschlagen: {msg}')
+
+    async def _run_download(self, url: str, target: str, title: str, duration_s: float) -> None:
+        def on_progress(fraction: float) -> None:
+            pct = int(fraction * 100)
+            self.progress.setValue(pct)
+            self.download_progress.emit(pct)
+            self._download_status(f'Download {title}: {pct} %')
+
         await run_ffmpeg(
             ['-i', url, '-c', 'copy', target],
-            on_progress=lambda p: self.status.setText(f'Download: {p * 100:.0f} %'),
+            on_progress=on_progress,
+            duration_hint_s=duration_s or None,
         )
-        self.status.setText(f'Fertig: {target}')
+        self.progress.hide()
+        self.download_progress.emit(self.PROGRESS_DONE)
+        self._download_status(f'Fertig: {target}')

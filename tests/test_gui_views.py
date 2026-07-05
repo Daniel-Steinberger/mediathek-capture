@@ -339,16 +339,79 @@ class TestSearchView:
             staticmethod(lambda *a, **kw: (str(target), '')),
         )
         ffmpeg_calls = []
+        seen_values, progress_events, activities = [], [], []
+        view.download_progress.connect(progress_events.append)
+        view.activity.connect(activities.append)
 
         async def fake_ffmpeg(args, on_progress=None, duration_hint_s=None):
             ffmpeg_calls.append(args)
             assert on_progress is not None
+            assert duration_hint_s == 3600  # aus VodResult.duration_s
             on_progress(0.5)
+            seen_values.append(view.progress.value())
 
         monkeypatch.setattr(search_mod, 'run_ffmpeg', fake_ffmpeg)
         view.table.selectRow(0)
         view._do_action()
         assert ffmpeg_calls and 'Fertig' in view.status.text()
+        assert seen_values == [50]  # Balken zeigte 50 %
+        assert not view.progress.isVisibleTo(view)  # nach Abschluss ausgeblendet
+        # Statusleisten-Signale: Start (0), 50 %, dann ausblenden
+        assert progress_events == [0, 50, view.PROGRESS_DONE]
+        assert any('Download Konzert: 50 %' in a for a in activities)
+        assert any(a.startswith('Fertig:') for a in activities)
+
+    def test_vod_download_without_duration_uses_busy_bar(self, vod_view, tmp_path, monkeypatch):
+        view = vod_view
+        view._results[0] = view._results[0].__class__(
+            channel='WDR',
+            topic='',
+            title='Unbekannt',
+            timestamp=None,
+            duration_s=None,
+            url_video='https://v/x.mp4',
+        )
+        target = tmp_path / 'busy.mkv'
+        monkeypatch.setattr(
+            search_mod.QFileDialog,
+            'getSaveFileName',
+            staticmethod(lambda *a, **kw: (str(target), '')),
+        )
+        progress_events, ranges = [], []
+        view.download_progress.connect(progress_events.append)
+
+        async def fake_ffmpeg(args, on_progress=None, duration_hint_s=None):
+            assert duration_hint_s is None  # keine Dauer -> kein Prozent-Hint
+            ranges.append((view.progress.minimum(), view.progress.maximum()))
+            assert on_progress is not None
+            on_progress(1.0)  # run_ffmpeg meldet am Ende immer 1.0
+
+        monkeypatch.setattr(search_mod, 'run_ffmpeg', fake_ffmpeg)
+        view.table.selectRow(0)
+        view._do_action()
+        assert ranges == [(0, 0)]  # unbestimmter Laufbalken
+        assert progress_events == [view.PROGRESS_BUSY, 100, view.PROGRESS_DONE]
+
+    def test_vod_download_failure_resets_progress(self, vod_view, tmp_path, monkeypatch):
+        view = vod_view
+        target = tmp_path / 'kaputt.mkv'
+        monkeypatch.setattr(
+            search_mod.QFileDialog,
+            'getSaveFileName',
+            staticmethod(lambda *a, **kw: (str(target), '')),
+        )
+        progress_events = []
+        view.download_progress.connect(progress_events.append)
+
+        async def boom(args, on_progress=None, duration_hint_s=None):
+            raise RuntimeError('Netz weg')
+
+        monkeypatch.setattr(search_mod, 'run_ffmpeg', boom)
+        view.table.selectRow(0)
+        view._do_action()
+        assert 'fehlgeschlagen' in view.status.text()
+        assert not view.progress.isVisibleTo(view)
+        assert progress_events[-1] == view.PROGRESS_DONE
 
     def test_vod_download_cancelled(self, vod_view, monkeypatch):
         view = vod_view

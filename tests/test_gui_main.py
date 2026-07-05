@@ -68,6 +68,20 @@ class TestMainWindow:
         window.player_panel.av_info_changed.emit('1280x720, aac 48 kHz stereo')
         assert window.av_label.text() == '1280x720, aac 48 kHz stereo'
 
+    def test_download_progress_mirrored_in_statusbar(self, window):
+        sv = window.search_view
+        sv.download_progress.emit(0)
+        assert window.download_bar.isVisibleTo(window)
+        sv.download_progress.emit(42)
+        assert window.download_bar.value() == 42
+        sv.download_progress.emit(sv.PROGRESS_BUSY)  # Dauer unbekannt
+        assert (window.download_bar.minimum(), window.download_bar.maximum()) == (0, 0)
+        sv.download_progress.emit(sv.PROGRESS_DONE)
+        assert not window.download_bar.isVisibleTo(window)
+        assert window.download_bar.maximum() == 100  # Bereich wiederhergestellt
+        sv.activity.emit('Download Konzert: 42 %')
+        assert window.activity_label.text() == 'Download Konzert: 42 %'
+
     def test_filter_focus_shortcut_and_escape(self, window):
         from PySide6.QtCore import Qt
 

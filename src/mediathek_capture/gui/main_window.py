@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QLabel,
     QMainWindow,
+    QProgressBar,
     QSplitter,
     QTabWidget,
     QVBoxLayout,
@@ -96,9 +97,16 @@ class MainWindow(QMainWindow):
         splitter.setSizes([300, 1100])
         self.setCentralWidget(splitter)
 
-        # Statusbar: links laufende Aktivität, rechts A/V-Info + Systemstatus
+        # Statusbar: links laufende Aktivität + Download-Fortschritt,
+        # rechts A/V-Info + Systemstatus
         self.activity_label = QLabel('')
         self.statusBar().addWidget(self.activity_label, 1)
+        self.download_bar = QProgressBar()
+        self.download_bar.setRange(0, 100)
+        self.download_bar.setFixedWidth(160)
+        self.download_bar.setToolTip('Fortschritt des Mediathek-Downloads')
+        self.download_bar.hide()
+        self.statusBar().addWidget(self.download_bar)
         self.av_label = QLabel('')
         self.av_label.setStyleSheet('color: #909090;')
         self.online_label = QLabel('● online')
@@ -125,6 +133,8 @@ class MainWindow(QMainWindow):
         self.player_panel.av_info_changed.connect(self.av_label.setText)
         self.epg_view.timer_created.connect(self.timers_view.refresh)
         self.search_view.timer_created.connect(self.timers_view.refresh)
+        self.search_view.activity.connect(self.activity_label.setText)
+        self.search_view.download_progress.connect(self._on_download_progress)
         self.recordings_view.play_requested.connect(self._play_file)
         self.recordings_view.cut_requested.connect(self._open_cut)
         self.player_panel.fullscreen_toggled.connect(self._toggle_player_fullscreen)
@@ -147,6 +157,19 @@ class MainWindow(QMainWindow):
 
         # Erst starten, wenn der qasync-Loop läuft
         QTimer.singleShot(0, lambda: run_bg(self._check_ntp()))
+
+    def _on_download_progress(self, percent: int) -> None:
+        """Download-Fortschritt aus der Suche in der Statusleiste spiegeln."""
+        if percent == SearchView.PROGRESS_DONE:
+            self.download_bar.hide()
+            self.download_bar.setRange(0, 100)
+            return
+        self.download_bar.show()
+        if percent == SearchView.PROGRESS_BUSY:
+            self.download_bar.setRange(0, 0)  # Dauer unbekannt: Laufbalken
+        else:
+            self.download_bar.setRange(0, 100)
+            self.download_bar.setValue(percent)
 
     def _focus_channel_filter(self) -> None:
         self.channels_view.filter_edit.setFocus()

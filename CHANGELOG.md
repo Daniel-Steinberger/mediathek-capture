@@ -7,6 +7,9 @@ Versionierung nach [SemVer](https://semver.org/lang/de/).
 ## [Unreleased]
 
 ### Added
+- GUI: Mediathek-Downloads (VOD) zeigen einen Fortschrittsbalken mit
+  Prozentanzeige, sowohl in der Suche als auch gespiegelt in der
+  Statusleiste; ohne bekannte Videodauer läuft ein unbestimmter Balken
 - GUI: Anwendungs-Icon (stilisierter Rekorder mit Timer-Uhr, Play-Dreieck
   und Aufnahmepunkt) für Fenster und Taskleiste; SVG-Quelle liegt unter
   `data/icon.svg`
